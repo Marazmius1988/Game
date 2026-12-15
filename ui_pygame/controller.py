@@ -10,7 +10,12 @@ import pygame
 from combat_engine.engine import CombatEngine, MovementError, OutOfRangeError
 from combat_engine.grid import BattleGrid, Pos, chebyshev
 from combat_engine.hit_chance import HitEstimate, estimate_hit_chance
-from combat_engine.loader import ContentLibrary, PLAYER_TEAM, build_encounter
+from combat_engine.loader import (
+    ENEMY_TEAM,
+    ContentLibrary,
+    PLAYER_TEAM,
+    build_encounter,
+)
 from combat_engine.models import Action, DamageType, Entity
 from ui_pygame.audio import CombatAudio, get_audio
 from ui_pygame.inspector import UnitInspector
@@ -109,6 +114,7 @@ class CombatController:
         self.hover_entity_id: str | None = None
         self.mouse_pos: tuple[int, int] = (0, 0)
         self.end_turn_rect = pygame.Rect(0, 0, 0, 0)
+        self.flee_rect = pygame.Rect(0, 0, 0, 0)
         self.new_party_rect = pygame.Rect(0, 0, 0, 0)
         self.action_rects: list[pygame.Rect] = []
         self._ai_busy = False
@@ -116,8 +122,10 @@ class CombatController:
         self._ai_due_ms = 0
         self._skip_busy = False
         self._skip_due_ms = 0
+        self._flee_armed = False
         self.request_menu = False
         self.request_return = False
+        self.fled = False
         if engine is not None and grid is not None and entities is not None:
             self._bind_engine(engine, grid, entities, start=True)
         else:
@@ -146,6 +154,8 @@ class CombatController:
         self._skip_due_ms = 0
         self.request_menu = False
         self.request_return = False
+        self.fled = False
+        self._flee_armed = False
         self.vfx.clear()
         self.vfx.sync_entities(self.entities)
         self.inspector.clear()
@@ -460,6 +470,8 @@ class CombatController:
                 if self.engine.is_finished:
                     self.vfx.clear()
                     self.request_return = True
+                else:
+                    self._try_flee()
                 return True
             return False
         if key == pygame.K_v:
@@ -505,6 +517,21 @@ class CombatController:
             return True
         return True
 
+    def _try_flee(self, *, confirm: bool = False) -> None:
+        """Leave an embedded story fight as a loss (no clear_flag). Esc asks once."""
+        if not self.embedded or self.engine.is_finished:
+            return
+        if not confirm and not self._flee_armed:
+            self._flee_armed = True
+            self.log_lines.append("Ещё раз Esc (или «Бежать») — отступить из боя.")
+            return
+        self.fled = True
+        self._flee_armed = False
+        self.log_lines.append("Вы отступаете из боя!")
+        self.engine._finish(ENEMY_TEAM)  # noqa: SLF001 — intentional abort
+        self.vfx.clear()
+        self.request_return = True
+
     def _try_tactical_tag(self, tag: str) -> None:
         if not self._is_player_turn():
             return
@@ -538,6 +565,9 @@ class CombatController:
             return
         if self.end_turn_rect.collidepoint(mx, my):
             self.end_player_turn()
+            return
+        if self.flee_rect.width > 0 and self.flee_rect.collidepoint(mx, my):
+            self._try_flee(confirm=True)
             return
         for i, rect in enumerate(self.action_rects):
             if rect.collidepoint(mx, my):
@@ -614,6 +644,7 @@ class CombatController:
             end_turn_rect=self.end_turn_rect,
             action_rects=self.action_rects,
             new_party_rect=self.new_party_rect,
+            flee_rect=self.flee_rect,
             vfx=self.vfx,
             aoe_preview=self.aoe_preview_cells(),
             hover_entity_id=self.hover_entity_id,
@@ -621,6 +652,7 @@ class CombatController:
             hit_estimate=self._hit_estimate(),
             cursor_pos=self.mouse_pos,
             audio_muted=not self.audio.enabled,
+            show_flee=self.embedded,
         )
         self.inspector.draw(surface)
 

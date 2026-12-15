@@ -99,6 +99,7 @@ class CombatRenderer:
         end_turn_rect: pygame.Rect,
         action_rects: list[pygame.Rect],
         new_party_rect: pygame.Rect | None = None,
+        flee_rect: pygame.Rect | None = None,
         vfx: VFXManager | None = None,
         aoe_preview: set[Pos] | None = None,
         hover_entity_id: str | None = None,
@@ -106,6 +107,7 @@ class CombatRenderer:
         hit_estimate: HitEstimate | None = None,
         cursor_pos: tuple[int, int] | None = None,
         audio_muted: bool = False,
+        show_flee: bool = False,
     ) -> None:
         surface.fill(COLOR_BG)
         shake = vfx.shake_offset() if vfx is not None else (0, 0)
@@ -133,7 +135,9 @@ class CombatRenderer:
             selected_action_index,
             end_turn_rect,
             action_rects,
+            flee_rect=flee_rect,
             audio_muted=audio_muted,
+            show_flee=show_flee,
         )
         if hover_entity_id and mouse_pos is not None:
             ent = next((e for e in entities if e.id == hover_entity_id), None)
@@ -372,7 +376,9 @@ class CombatRenderer:
         end_turn_rect: pygame.Rect,
         action_rects: list[pygame.Rect],
         *,
+        flee_rect: pygame.Rect | None = None,
         audio_muted: bool = False,
+        show_flee: bool = False,
     ) -> None:
         panel = pygame.Rect(20, HUD_Y, LOG_X - 40, HUD_H)
         pygame.draw.rect(surface, COLOR_PANEL, panel)
@@ -383,18 +389,44 @@ class CombatRenderer:
             surface.blit(self.font.render("Нет активного юнита", True, COLOR_MUTED), (36, HUD_Y + 20))
             return
 
+        # Right strip: End Turn (+ Flee in story mode). Action chips stay left of it.
+        end_w, end_h = 148, 36
+        end_gap = 12
+        end_turn_rect.update(
+            panel.right - end_gap - end_w,
+            HUD_Y + 40,
+            end_w,
+            end_h,
+        )
+        if show_flee and flee_rect is not None and not engine.is_finished:
+            flee_w = 118
+            flee_rect.update(
+                end_turn_rect.x - 8 - flee_w,
+                end_turn_rect.y,
+                flee_w,
+                end_h,
+            )
+            actions_right = flee_rect.left - 10
+        else:
+            if flee_rect is not None:
+                flee_rect.update(0, 0, 0, 0)
+            actions_right = end_turn_rect.left - 10
+        actions_left = panel.left + 16
+
         team_tag = "Игрок" if actor.team == PLAYER_TEAM else "ИИ"
+        act_mark = "да" if actor.resources.action else "нет"
+        bonus_mark = "да" if actor.resources.bonus_action else "нет"
         header = (
             f"{actor.name} [{team_tag}]  HP {actor.hp}/{actor.max_hp}  AC {actor.ac}  "
             f"Move {actor.resources.movement}/{actor.speed}  "
-            f"Action={'✓' if actor.resources.action else '✗'}  "
-            f"Bonus={'✓' if actor.resources.bonus_action else '✗'}"
+            f"Действ:{act_mark}  Бонус:{bonus_mark}"
         )
-        surface.blit(self.font.render(header, True, COLOR_TEXT), (36, HUD_Y + 12))
+        surface.blit(self.font.render(header, True, COLOR_TEXT), (actions_left, HUD_Y + 8))
 
         action_rects.clear()
-        x = 36
-        y = HUD_Y + 42
+        x = actions_left
+        y = HUD_Y + 34
+        btn_h = 24
         for i, action in enumerate(actor.actions):
             ready = actor.cooldown_ready(action) and actor.resources.can_spend(action.action_type)
             hotkey = ""
@@ -410,8 +442,18 @@ class CombatRenderer:
                 label += f" ({action.range_cells}кл)"
             if action.action_type is ActionType.BONUS_ACTION:
                 label += " [B]"
-            w = max(110, min(168, self.font_sm.size(label)[0] + 14))
-            rect = pygame.Rect(x, y, w, 26)
+            text_w = self.font_sm.size(label)[0] + 14
+            w = max(88, min(160, text_w))
+            if x > actions_left and x + w > actions_right:
+                x = actions_left
+                y += btn_h + 4
+            if x + w > actions_right:
+                w = max(72, actions_right - x)
+            if self.font_sm.size(label)[0] > w - 12:
+                while len(label) > 3 and self.font_sm.size(label + "...")[0] > w - 12:
+                    label = label[:-1]
+                label = label.rstrip() + "..."
+            rect = pygame.Rect(x, y, w, btn_h)
             action_rects.append(rect)
             hot = i == selected_action_index
             color = COLOR_BTN_HOT if hot else COLOR_BTN
@@ -426,34 +468,38 @@ class CombatRenderer:
             pygame.draw.rect(surface, border, rect, 1, border_radius=4)
             surface.blit(
                 self.font_sm.render(label, True, COLOR_TEXT if ready else COLOR_MUTED),
-                (rect.x + 6, rect.y + 5),
+                (rect.x + 6, rect.y + 4),
             )
             x += w + 6
-            if x > LOG_X - 220:
-                x = 36
-                y += 30
 
-        end_turn_rect.update(LOG_X - 200, HUD_Y + 48, 160, 36)
+        if show_flee and flee_rect is not None and flee_rect.width > 0:
+            pygame.draw.rect(surface, (55, 40, 48), flee_rect, border_radius=4)
+            pygame.draw.rect(surface, (160, 90, 90), flee_rect, 1, border_radius=4)
+            flee_label = self.font_sm.render("Бежать (Esc)", True, COLOR_TEXT)
+            surface.blit(flee_label, flee_label.get_rect(center=flee_rect.center))
+
         pygame.draw.rect(surface, COLOR_BTN_HOT, end_turn_rect, border_radius=4)
         pygame.draw.rect(surface, COLOR_ACTIVE, end_turn_rect, 1, border_radius=4)
         end_label = self.font.render("Ход (Space)", True, COLOR_TEXT)
         surface.blit(end_label, end_label.get_rect(center=end_turn_rect.center))
+
         flags = []
         if actor.is_disengaged:
-            flags.append("Disengage")
+            flags.append("Отход")
         if actor.has_condition(Condition.DODGING):
-            flags.append("Dodge")
+            flags.append("Уклон")
         if not actor.reaction_available:
-            flags.append("Реакция×")
+            flags.append("реакция x")
         if audio_muted:
-            flags.append("🔇")
+            flags.append("без звука")
         flag_s = (" · " + ", ".join(flags)) if flags else ""
+        flee_hint = " · Esc бежать" if show_flee and not engine.is_finished else ""
         hint = self.font_sm.render(
-            f"ЛКМ ход · ПКМ осмотр · % наведение · Q/E/X · V звук · Space{flag_s}",
+            f"ЛКМ ход · ПКМ осмотр · % · Q/E/X · V · Space{flee_hint}{flag_s}",
             True,
             COLOR_MUTED,
         )
-        surface.blit(hint, (36, HUD_Y + 98))
+        surface.blit(hint, (actions_left, panel.bottom - 18))
 
     def _draw_end_banner(
         self,

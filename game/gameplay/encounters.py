@@ -62,11 +62,11 @@ ENCOUNTERS: dict[str, EncounterSpec] = {
     ),
     "broom_hazard": EncounterSpec(
         id="broom_hazard",
-        map_id="narrow_bridge",
+        map_id="broom_closet",
         monster_ids=("animated_broom",),
         clear_flag="cleared_broom_hazard",
         title="Ожившая метла",
-        intro="Метла срывается с места и бьёт сама.",
+        intro="В чулане метла срывается с места. Ближний бой — или бегите (Esc).",
     ),
     "shadow_hazard": EncounterSpec(
         id="shadow_hazard",
