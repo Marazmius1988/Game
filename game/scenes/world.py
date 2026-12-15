@@ -11,6 +11,7 @@ from game.campaign import CampaignState, get_location
 from game.characters.stats import CharacterSheet
 from game.entities.player import Player
 from game.gameplay.dialogue import dialogue_id_for_npc
+from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gameplay.party import PartyState
 from game.gfx.fonts import get_font
@@ -34,7 +35,7 @@ class WorldScene(Scene):
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD — ходить · E — войти/говорить · F — напасть · J — журнал · Esc — пауза",
+            "WASD · E — войти/говорить · F — напасть · J — журнал/инвентарь · Esc — пауза",
             True,
             config.COLOR_MUTED,
         )
@@ -50,6 +51,7 @@ class WorldScene(Scene):
         self._status_msg = ""
         self._status_timer = 0.0
         self._show_journal = False
+        self._journal = JournalPanel()
         self._update_camera()
         self._refresh_gm()
 
@@ -203,10 +205,15 @@ class WorldScene(Scene):
                 continue
             if event.key == pygame.K_j:
                 self._show_journal = not self._show_journal
+                if self._show_journal:
+                    self._journal.reset()
                 continue
             if self._show_journal:
-                if event.key == pygame.K_ESCAPE:
-                    self._show_journal = False
+                keep, msg = self._journal.handle_key(event.key, self.party, self.player.sheet)
+                self._show_journal = keep
+                if msg:
+                    self._status_msg = msg if len(msg) < 120 else msg[:117] + "…"
+                    self._status_timer = 4.0
                 continue
             if event.key == pygame.K_ESCAPE:
                 from game.scenes.pause import PauseScene
@@ -253,8 +260,15 @@ class WorldScene(Scene):
         npc = self._nearby_npc()
         building = self._nearby_building()
         if npc is not None:
+            prompt = f"E — говорить: {npc.name}"
+            if (
+                npc.id == "rose"
+                and self.party.flag("death_house_ritual_seen")
+                and not self.party.flag("death_house_escaped")
+            ):
+                prompt = "E — Роза: сказать правду и уйти в деревню"
             surface.blit(
-                self._label(self._poi_cache, f"E — говорить: {npc.name}", (180, 160, 120)),
+                self._label(self._poi_cache, prompt, (180, 160, 120)),
                 (12, 80),
             )
         elif building is not None:
@@ -262,6 +276,19 @@ class WorldScene(Scene):
             if building.chapter_area:
                 prompt = f"E — войти [{building.chapter_area}] {building.name}"
             surface.blit(self._label(self._poi_cache, prompt, (180, 160, 120)), (12, 80))
+        elif (
+            self.campaign.location_id == "death_house"
+            and self.party.flag("death_house_ritual_seen")
+            and not self.party.flag("death_house_escaped")
+        ):
+            surface.blit(
+                self._label(
+                    self._poi_cache,
+                    "Пролог: найдите Розу на тропе и скажите правду — иначе из долины не уйти",
+                    (200, 170, 120),
+                ),
+                (12, 80),
+            )
 
         if self._status_msg:
             surface.blit(
@@ -272,39 +299,9 @@ class WorldScene(Scene):
         draw_gm_bar(surface, self.party)
 
         if self._show_journal:
-            self._draw_journal(surface)
-
-    def _draw_journal(self, surface: pygame.Surface) -> None:
-        panel = pygame.Surface((560, 420), pygame.SRCALPHA)
-        panel.fill((8, 10, 16, 240))
-        surface.blit(panel, (100, 80))
-        surface.blit(self._label(self._poi_cache, "Журнал заданий", config.COLOR_ACCENT), (120, 100))
-        y = 140
-        lines = self.party.quests.lines()
-        if not lines:
-            surface.blit(
-                self._label(self._poi_cache, "Пока нет заданий.", config.COLOR_MUTED),
-                (120, y),
+            self._journal.draw(
+                surface,
+                self.party,
+                self.player.sheet,
+                lambda text, color: self._label(self._poi_cache, text, color),
             )
-        for line in lines:
-            surface.blit(
-                self._label(self._poi_cache, line[:70], config.COLOR_TEXT),
-                (120, y),
-            )
-            y += 24
-        y += 12
-        surface.blit(self._label(self._poi_cache, "Инвентарь:", (200, 180, 120)), (120, y))
-        y += 24
-        from game.gameplay.items_catalog import get_item
-
-        for item_id, qty in self.party.inventory.stacks.items():
-            it = get_item(item_id)
-            surface.blit(
-                self._label(self._poi_cache, f"- {it.name} x{qty}", config.COLOR_MUTED),
-                (120, y),
-            )
-            y += 22
-        surface.blit(
-            self._label(self._poi_cache, "J/Esc — закрыть", config.COLOR_MUTED),
-            (120, 460),
-        )

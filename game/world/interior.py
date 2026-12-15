@@ -89,11 +89,23 @@ class InteriorMap:
         return self._baked
 
     def draw(self, surface: pygame.Surface, camera_x: float, camera_y: float) -> None:
+        from game.gfx.interiors import draw_interior_object
+
         baked = self.ensure_baked()
         src = pygame.Rect(int(camera_x), int(camera_y), surface.get_width(), surface.get_height())
         src = src.clip(baked.get_rect())
         if src.width > 0 and src.height > 0:
             surface.blit(baked, (src.x - int(camera_x), src.y - int(camera_y)), src)
+
+        # Live pickups: not baked, so removing from self.objects hides them at once.
+        font = get_font("consolas", 11)
+        ts = config.TILE_SIZE
+        for obj in self.objects:
+            if obj.kind != "item":
+                continue
+            draw_interior_object(
+                surface, obj, self.style, ts, font, camera_x=camera_x, camera_y=camera_y
+            )
 
 
 def _parse_layout(rows: list[str]) -> tuple[list[list[int]], int, int]:

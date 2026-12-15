@@ -73,6 +73,7 @@ def test_ritual_then_escape_to_village():
     v = start_dialogue("dh_ritual", party)
     v = _pick(v, "Склониться", party)
     assert party.flag("death_house_ritual_seen")
+    assert party.quests.active.get("death_house") == 4
 
     v = start_dialogue("rose", party)
     v = _pick(v, "правду", party)
