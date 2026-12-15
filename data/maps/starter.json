@@ -1,0 +1,14 @@
+{
+  "id": "starter",
+  "name": "Starter Grove",
+  "tile_size": 32,
+  "width": 40,
+  "height": 22,
+  "layers": {
+    "ground": "placeholder — TileMap.placeholder() used until loader exists"
+  },
+  "spawns": {
+    "player": { "x": 5, "y": 5 }
+  },
+  "encounters": []
+}
