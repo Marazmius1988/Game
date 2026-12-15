@@ -1,52 +1,46 @@
 """
-Procedural side-view sprites by race / class / appearance features.
+Procedural 24×24 indie pixel characters (race / class / features).
 
-Used by player, map NPCs, interior objects, and combat UI.
-No external art files — pure pygame pixel drawing.
+Idle (4) · Walk (4) · Attack (3) · Hurt (2) banks, nearest-neighbour scaled.
+No external art files — pure pygame + game.gfx.pixel_art.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
-from typing import Sequence
 
 import pygame
 
-from game.gameplay.characters_catalog import AppearanceDef, try_get_character
+from game.gameplay.characters_catalog import try_get_character
+from game.gfx import pixel_art as pa
 
 
 Color = tuple[int, int, int]
 
-
-def _shade(c: Color, d: int) -> Color:
-    return (
-        max(0, min(255, c[0] + d)),
-        max(0, min(255, c[1] + d)),
-        max(0, min(255, c[2] + d)),
-    )
+GRID = 24  # base art resolution before scale
 
 
 # Default class outfit accents when appearance omits outfit
 _CLASS_OUTFIT: dict[str, Color] = {
-    "mage": (70, 50, 110),
-    "warrior": (70, 90, 130),
-    "rogue": (50, 70, 55),
-    "cleric": (200, 190, 170),
-    "barbarian": (110, 70, 50),
-    "ranger": (60, 90, 55),
-    "noble": (120, 50, 70),
-    "merchant": (100, 80, 40),
-    "commoner": (90, 85, 70),
-    "bartender": (90, 70, 55),
-    "strongman": (70, 70, 80),
+    "mage": pa.PALETTE["indigo"],
+    "warrior": pa.PALETTE["steel"],
+    "rogue": pa.PALETTE["moss"],
+    "cleric": pa.PALETTE["bone"],
+    "barbarian": pa.PALETTE["wood_lit"],
+    "ranger": pa.PALETTE["moss_lit"],
+    "noble": pa.PALETTE["wine"],
+    "merchant": pa.PALETTE["plank"],
+    "commoner": pa.PALETTE["cobble"],
+    "bartender": pa.PALETTE["wood"],
+    "strongman": pa.PALETTE["slate_mid"],
     "child": (130, 100, 120),
-    "monster": (80, 80, 80),
+    "monster": pa.PALETTE["slate"],
 }
 
 _RACE_SKIN: dict[str, Color] = {
-    "human": (220, 180, 140),
-    "tiefling": (180, 70, 75),
+    "human": pa.PALETTE["skin"],
+    "tiefling": (168, 62, 72),
     "gnome": (230, 190, 150),
     "elf": (230, 200, 175),
     "dwarf": (200, 150, 110),
@@ -54,7 +48,7 @@ _RACE_SKIN: dict[str, Color] = {
     "halfling": (225, 185, 145),
     "vistani": (185, 140, 110),
     "undead": (110, 130, 100),
-    "construct": (140, 145, 155),
+    "construct": pa.PALETTE["metal"],
     "beast": (90, 80, 70),
     "spirit": (180, 200, 210),
     "goblinoid": (90, 140, 70),
@@ -73,15 +67,15 @@ class SpriteSpec:
 
     @property
     def skin_c(self) -> Color:
-        return self.skin or _RACE_SKIN.get(self.race_id, (210, 170, 140))
+        return self.skin or _RACE_SKIN.get(self.race_id, pa.PALETTE["skin"])
 
     @property
     def hair_c(self) -> Color:
-        return self.hair or (50, 40, 35)
+        return self.hair or pa.PALETTE["hair"]
 
     @property
     def outfit_c(self) -> Color:
-        return self.outfit or _CLASS_OUTFIT.get(self.class_id, (80, 90, 110))
+        return self.outfit or _CLASS_OUTFIT.get(self.class_id, pa.PALETTE["steel"])
 
 
 def spec_from_character_id(character_id: str, *, scale: int = 3) -> SpriteSpec | None:
@@ -101,7 +95,6 @@ def spec_from_character_id(character_id: str, *, scale: int = 3) -> SpriteSpec |
 
 
 def features_for_class(class_id: str) -> tuple[str, ...]:
-    """Default gear tags for procedural class look."""
     cid = (class_id or "warrior").strip().lower()
     mapping: dict[str, tuple[str, ...]] = {
         "warrior": ("sword", "shield"),
@@ -116,12 +109,10 @@ def features_for_class(class_id: str) -> tuple[str, ...]:
 
 
 def encode_pc_visual(race_id: str, class_id: str) -> str:
-    """Stable visual_id for player/companion sheets without cast entries."""
     return f"pc:{(race_id or 'human').strip()}:{(class_id or 'warrior').strip()}"
 
 
 def parse_pc_visual(visual_id: str) -> tuple[str, str] | None:
-    """Return (race_id, class_id) for ``pc:race:class`` tokens."""
     raw = (visual_id or "").strip()
     if not raw.startswith("pc:"):
         return None
@@ -132,366 +123,357 @@ def parse_pc_visual(visual_id: str) -> tuple[str, str] | None:
 
 
 def spec_from_sheet(sheet, *, scale: int = 3) -> SpriteSpec:
-    features = features_for_class(sheet.class_id)
     return SpriteSpec(
         race_id=sheet.race_id or "human",
         class_id=sheet.class_id or "warrior",
         outfit=tuple(sheet.color) if sheet.color else None,  # type: ignore[arg-type]
-        features=features,
+        features=features_for_class(sheet.class_id),
         scale=scale,
     )
 
 
 class CharacterSprite:
-    """Cached idle / walk frames facing right; flip for left."""
+    """Cached animation banks facing right; flip for left."""
 
     def __init__(self, spec: SpriteSpec) -> None:
         self.spec = spec
-        self._idle = self._build(idle=True)
-        self._walk_a = self._build(idle=False, step=0)
-        self._walk_b = self._build(idle=False, step=1)
-        self._idle_l = pygame.transform.flip(self._idle, True, False)
-        self._walk_a_l = pygame.transform.flip(self._walk_a, True, False)
-        self._walk_b_l = pygame.transform.flip(self._walk_b, True, False)
-        self.width = self._idle.get_width()
-        self.height = self._idle.get_height()
+        self._idle = [self._finish(self._draw(pose="idle", frame=i)) for i in range(4)]
+        self._walk = [self._finish(self._draw(pose="walk", frame=i)) for i in range(4)]
+        self._attack = [self._finish(self._draw(pose="attack", frame=i)) for i in range(3)]
+        self._hurt = [
+            self._finish(self._draw(pose="hurt", frame=0)),
+            self._finish(pa.flash_tint(self._draw(pose="hurt", frame=1), (255, 80, 80), 0.7)),
+        ]
+        self._idle_l = [pygame.transform.flip(f, True, False) for f in self._idle]
+        self._walk_l = [pygame.transform.flip(f, True, False) for f in self._walk]
+        self._attack_l = [pygame.transform.flip(f, True, False) for f in self._attack]
+        self._hurt_l = [pygame.transform.flip(f, True, False) for f in self._hurt]
+        self._portrait = self._build_portrait()
+        self.width = self._idle[0].get_width()
+        self.height = self._idle[0].get_height()
 
-    def frame(self, *, facing_right: bool = True, moving: bool = False, phase: float = 0.0) -> pygame.Surface:
-        if not moving:
-            return self._idle if facing_right else self._idle_l
-        use_a = int(phase * 8) % 2 == 0
-        if facing_right:
-            return self._walk_a if use_a else self._walk_b
-        return self._walk_a_l if use_a else self._walk_b_l
+    def _finish(self, raw: pygame.Surface) -> pygame.Surface:
+        art = pa.finish_sprite(raw, outline=True, shadow=True, highlight=True)
+        return pa.scale_surface(art, max(1, self.spec.scale))
+
+    def _build_portrait(self) -> pygame.Surface:
+        # Bust from idle frame 0 before scale — re-draw head crop at 32
+        bust_src = self._draw(pose="idle", frame=0)
+        # crop upper body
+        head = pa.canvas(16, 16)
+        head.blit(bust_src, (-4, 0))
+        finished = pa.finish_sprite(head, outline=True, shadow=False, highlight=True)
+        scaled = pa.scale_surface(finished, 2)  # 32-ish
+        return pa.portrait_frame(scaled, size=32)
+
+    def frame(
+        self,
+        *,
+        facing_right: bool = True,
+        moving: bool = False,
+        phase: float = 0.0,
+        pose: str | None = None,
+    ) -> pygame.Surface:
+        p = (pose or ("walk" if moving else "idle")).lower()
+        if p == "hurt":
+            bank = self._hurt if facing_right else self._hurt_l
+            idx = min(len(bank) - 1, int(phase * len(bank)))
+            return bank[idx]
+        if p == "attack":
+            bank = self._attack if facing_right else self._attack_l
+            idx = min(len(bank) - 1, int(phase * len(bank)))
+            return bank[idx]
+        if p == "walk" or moving:
+            bank = self._walk if facing_right else self._walk_l
+            idx = int(phase * len(bank)) % len(bank)
+            return bank[idx]
+        bank = self._idle if facing_right else self._idle_l
+        idx = int(phase * len(bank)) % len(bank)
+        return bank[idx]
 
     def portrait(self) -> pygame.Surface:
-        return self._idle
-
-    def _canvas(self, w: int, h: int) -> pygame.Surface:
-        return pygame.Surface((w * self.spec.scale, h * self.spec.scale), pygame.SRCALPHA)
-
-    def _px(self, surf: pygame.Surface, x: int, y: int, w: int, h: int, color: Color) -> None:
-        s = self.spec.scale
-        pygame.draw.rect(surf, color, (x * s, y * s, w * s, h * s))
-
-    def _px3(
-        self,
-        surf: pygame.Surface,
-        x: int,
-        y: int,
-        w: int,
-        h: int,
-        color: Color,
-        *,
-        lit: bool = True,
-    ) -> None:
-        """Filled block with top highlight and bottom shade for readable depth."""
-        self._px(surf, x, y, w, h, color)
-        if w >= 2 and h >= 2 and lit:
-            self._px(surf, x, y, w, 1, _shade(color, 28))
-            self._px(surf, x, y + h - 1, w, 1, _shade(color, -28))
-            if w >= 3:
-                self._px(surf, x, y + 1, 1, max(1, h - 2), _shade(color, 14))
+        return self._portrait
 
     def _has(self, *names: str) -> bool:
         feats = set(self.spec.features)
         return any(n in feats for n in names)
 
-    def _build(self, *, idle: bool, step: int = 0) -> pygame.Surface:
+    def _draw(self, *, pose: str, frame: int) -> pygame.Surface:
         race = self.spec.race_id
-        if self._has("broom") or race == "construct" and self._has("broom"):
-            return self._draw_broom()
+        if self._has("broom") or (race == "construct" and self._has("broom")):
+            return self._draw_broom(pose=pose, frame=frame)
         if self._has("quadruped") or race == "beast":
-            return self._draw_wolf(idle=idle, step=step)
+            return self._draw_wolf(pose=pose, frame=frame)
         if self._has("shadow_form"):
-            return self._draw_shadow()
+            return self._draw_shadow(pose=pose, frame=frame)
         if self._has("armor_shell") or (race == "construct" and self._has("empty_helm")):
-            return self._draw_armor(idle=idle, step=step)
-        if self._has("child") or self.spec.class_id == "child":
-            return self._draw_humanoid(idle=idle, step=step, child=True)
-        return self._draw_humanoid(idle=idle, step=step, child=False)
+            return self._draw_armor(pose=pose, frame=frame)
+        child = self._has("child") or self.spec.class_id == "child"
+        return self._draw_humanoid(pose=pose, frame=frame, child=child)
 
-    def _draw_broom(self) -> pygame.Surface:
-        surf = self._canvas(16, 26)
+    # —— special forms ——
+    def _draw_broom(self, *, pose: str, frame: int) -> pygame.Surface:
+        surf = pa.canvas(GRID, GRID)
         wood = self.spec.outfit_c
-        bristle = _shade(self.spec.hair_c, 20)
-        self._px3(surf, 7, 1, 2, 16, wood)
-        self._px(surf, 7, 1, 1, 16, _shade(wood, 20))
-        # bound bristles
-        self._px3(surf, 3, 16, 10, 3, bristle)
-        self._px3(surf, 2, 19, 12, 3, _shade(bristle, -10))
-        self._px(surf, 4, 22, 8, 2, _shade(bristle, -25))
-        for i in range(5):
-            self._px(surf, 3 + i * 2, 22, 1, 3, _shade(bristle, -15 + i * 3))
-        self._px(surf, 6, 15, 4, 1, (90, 70, 40))
+        bristle = pa.shade(self.spec.hair_c, 20)
+        bob = (0, -1, 0, 1)[frame % 4] if pose == "idle" else 0
+        lean = 0
+        if pose == "attack":
+            lean = (-2, 2, 0)[min(frame, 2)]
+        if pose == "walk":
+            lean = (-1, 0, 1, 0)[frame % 4]
+        pa.fill_rect_shaded(surf, 11 + lean, 2 + bob, 2, 12, wood)
+        pa.fill_rect(surf, 7 + lean, 13 + bob, 10, 3, bristle)
+        pa.fill_rect(surf, 6 + lean, 16 + bob, 12, 3, pa.shade(bristle, -15))
+        for i in range(6):
+            pa.put(surf, 7 + lean + i * 2, 19 + bob, pa.shade(bristle, -25))
         return surf
 
-    def _draw_wolf(self, *, idle: bool, step: int) -> pygame.Surface:
-        surf = self._canvas(24, 18)
+    def _draw_wolf(self, *, pose: str, frame: int) -> pygame.Surface:
+        surf = pa.canvas(GRID, GRID)
         fur = self.spec.skin_c
-        dark = _shade(fur, -30)
-        belly = _shade(fur, 18)
-        eye = (220, 200, 80)
-        self._px3(surf, 4, 6, 12, 6, fur)
-        self._px(surf, 6, 9, 8, 2, belly)
-        self._px3(surf, 14, 4, 6, 5, fur)
-        self._px3(surf, 19, 6, 3, 3, dark)
-        self._px(surf, 17, 5, 1, 1, eye)
-        self._px(surf, 17, 6, 1, 1, (20, 15, 10))
-        self._px3(surf, 15, 2, 3, 3, dark)
-        self._px(surf, 16, 2, 1, 1, _shade(dark, 20))
-        self._px3(surf, 2, 7, 3, 2, dark)
-        self._px(surf, 1, 6, 2, 2, _shade(dark, -10))
-        if idle or step == 0:
-            legs = ((5, 12), (9, 12), (13, 12), (16, 12))
-        else:
-            legs = ((4, 12), (10, 12), (12, 12), (17, 12))
-        for lx, ly in legs:
-            self._px3(surf, lx, ly, 2, 4, dark, lit=False)
-            self._px(surf, lx, ly + 4, 2, 1, (25, 20, 18))
+        dark = pa.shade(fur, -28)
+        bob = (0, -1, 0, 1)[frame % 4] if pose == "idle" else 0
+        leg_off = 0
+        if pose == "walk":
+            leg_off = (-1, 0, 1, 0)[frame % 4]
+        if pose == "attack":
+            bob = -1
+        pa.fill_rect_shaded(surf, 4, 10 + bob, 12, 5, fur)
+        pa.fill_rect(surf, 6, 13 + bob, 8, 2, pa.shade(fur, 18))
+        pa.fill_rect_shaded(surf, 14, 8 + bob, 6, 5, fur)
+        pa.fill_rect(surf, 19, 10 + bob, 3, 3, dark)
+        pa.put(surf, 17, 9 + bob, (220, 200, 80))
+        pa.fill_rect(surf, 15, 6 + bob, 3, 3, dark)
+        for lx in (5, 9, 13, 16):
+            pa.fill_rect(surf, lx + leg_off, 15 + bob, 2, 4, dark)
         if self._has("fangs"):
-            self._px(surf, 21, 8, 1, 2, (240, 240, 230))
-            self._px(surf, 20, 8, 1, 1, (240, 240, 230))
+            pa.put(surf, 21, 12 + bob, pa.PALETTE["bone"])
         return surf
 
-    def _draw_shadow(self) -> pygame.Surface:
-        surf = self._canvas(18, 26)
+    def _draw_shadow(self, *, pose: str, frame: int) -> pygame.Surface:
+        surf = pa.canvas(GRID, GRID)
         c = self.spec.skin_c
-        layers = [(6, 1, 6, 5), (4, 6, 10, 8), (3, 14, 12, 6), (2, 20, 14, 4)]
+        drift = (0, 1, 0, -1)[frame % 4]
+        layers = [(7, 3, 6, 5), (5, 8, 10, 7), (4, 15, 12, 5), (3, 20, 14, 3)]
         for i, (x, y, w, h) in enumerate(layers):
-            self._px(surf, x, y, w, h, _shade(c, -10 + i * 8))
-        # wisps
-        self._px(surf, 1, 18, 2, 5, _shade(c, 20))
-        self._px(surf, 15, 17, 2, 6, _shade(c, 15))
-        self._px(surf, 7, 4, 1, 1, (200, 40, 40))
-        self._px(surf, 11, 4, 1, 1, (200, 40, 40))
-        self._px(surf, 8, 6, 3, 1, (120, 20, 30))
+            pa.fill_rect(surf, x + drift, y, w, h, pa.shade(c, -8 + i * 6))
+        pa.put(surf, 9 + drift, 5, (200, 40, 40))
+        pa.put(surf, 12 + drift, 5, (200, 40, 40))
         return surf
 
-    def _draw_armor(self, *, idle: bool, step: int) -> pygame.Surface:
-        surf = self._canvas(18, 28)
+    def _draw_armor(self, *, pose: str, frame: int) -> pygame.Surface:
+        surf = pa.canvas(GRID, GRID)
         metal = self.spec.outfit_c
-        dark = _shade(metal, -40)
-        shine = _shade(metal, 35)
-        self._px3(surf, 5, 1, 8, 7, metal)
-        self._px(surf, 6, 3, 6, 3, (8, 8, 14))
-        self._px(surf, 7, 4, 4, 1, shine)
-        # crest
-        self._px(surf, 8, 0, 2, 2, (160, 40, 48))
-        self._px3(surf, 5, 8, 8, 9, metal)
-        self._px(surf, 6, 10, 6, 1, dark)
-        self._px(surf, 6, 13, 6, 1, dark)
-        self._px3(surf, 3, 9, 2, 6, dark)
-        self._px3(surf, 13, 9, 2, 6, dark)
-        if idle:
-            legs = ((5, 17), (10, 17))
-        elif step == 0:
-            legs = ((4, 17), (11, 17))
-        else:
-            legs = ((6, 17), (9, 17))
-        for lx, ly in legs:
-            self._px3(surf, lx, ly, 3, 8, metal)
-            self._px(surf, lx, ly + 8, 3, 2, dark)
+        dark = pa.shade(metal, -40)
+        bob = (0, -1, 0, 1)[frame % 4] if pose == "idle" else 0
+        swing = 0
+        if pose == "attack":
+            swing = (-2, 3, 1)[min(frame, 2)]
+        if pose == "walk":
+            swing = (-1, 0, 1, 0)[frame % 4]
+        pa.fill_rect_shaded(surf, 8, 2 + bob, 8, 6, metal)
+        pa.fill_rect(surf, 9, 4 + bob, 6, 2, (8, 8, 14))
+        pa.fill_rect(surf, 11, 1 + bob, 2, 2, pa.PALETTE["wine"])
+        pa.fill_rect_shaded(surf, 8, 8 + bob, 8, 8, metal)
+        pa.fill_rect(surf, 6 + swing, 9 + bob, 2, 5, dark)
+        pa.fill_rect(surf, 16, 9 + bob, 2, 5, dark)
+        pa.fill_rect_shaded(surf, 8 + swing, 16 + bob, 3, 6, metal)
+        pa.fill_rect_shaded(surf, 13 - swing, 16 + bob, 3, 6, metal)
         return surf
 
-    def _draw_humanoid(self, *, idle: bool, step: int, child: bool) -> pygame.Surface:
+    def _draw_humanoid(self, *, pose: str, frame: int, child: bool) -> pygame.Surface:
         short = child or self.spec.race_id in {"gnome", "halfling", "goblinoid"} or self._has("small")
         dwarf = self.spec.race_id == "dwarf"
         cls = (self.spec.class_id or "").lower()
-        if short:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 16, 20, 4, 8, 13, 17
-        elif dwarf:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 18, 22, 4, 9, 14, 19
-        else:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 18, 28, 4, 10, 18, 24
+        # Shorter canvas so gnome/halfling sprites read smaller than adult races.
+        gh = 18 if short else (21 if dwarf else GRID)
+        surf = pa.canvas(GRID, gh)
 
-        surf = self._canvas(gw + 6, gh + 2)
-        ox = 3
         skin = self.spec.skin_c
         hair = self.spec.hair_c
         outfit = self.spec.outfit_c
-        pants = _shade(outfit, -30)
-        boot = (28, 22, 18)
-        outline = (18, 16, 20)
+        pants = pa.shade(outfit, -28)
+        boot = pa.PALETTE["wood_deep"]
         ghost = self._has("ghost") or self.spec.race_id == "spirit"
         if ghost:
-            skin = _shade(skin, 15)
-            outfit = _shade(outfit, 20)
+            skin = pa.shade(skin, 15)
+            outfit = pa.shade(outfit, 20)
 
-        # —— legs ——
-        lw = 3 if not short else 2
-        if idle:
-            legs = ((ox + 5, leg_y), (ox + 9, leg_y))
-            boots = ((ox + 5, boot_y), (ox + 9, boot_y))
-        elif step == 0:
-            legs = ((ox + 4, leg_y), (ox + 10, leg_y))
-            boots = ((ox + 3, boot_y), (ox + 11, boot_y))
+        # animation offsets
+        breath = 0
+        leg_l = leg_r = 0
+        arm_swing = 0
+        weapon_x = 0
+        weapon_y = 0
+        body_x = 0
+        if pose == "idle":
+            breath = (0, -1, 0, -1)[frame % 4]
+        elif pose == "walk":
+            # cycle: L forward, mid, R forward, mid
+            cycle = frame % 4
+            leg_l = (-1, 0, 1, 0)[cycle]
+            leg_r = (1, 0, -1, 0)[cycle]
+            arm_swing = (-1, 0, 1, 0)[cycle]
+            breath = (0, -1, 0, 0)[cycle]
+        elif pose == "attack":
+            # wind-up, strike, recover
+            arm_swing = (-2, 4, 1)[min(frame, 2)]
+            weapon_x = (-1, 3, 1)[min(frame, 2)]
+            weapon_y = (1, -2, 0)[min(frame, 2)]
+            body_x = (0, 1, 0)[min(frame, 2)]
+        elif pose == "hurt":
+            body_x = -1
+            breath = 1
+
+        # proportions in 24 grid
+        if short:
+            hx, hy, hw, hh = 8, 4 + breath, 7, 5
+            tx, ty, tw, th = 8, 9 + breath, 7, 6
+            ly = 15 + breath
+        elif dwarf:
+            hx, hy, hw, hh = 8, 4 + breath, 8, 5
+            tx, ty, tw, th = 8, 9 + breath, 8, 6
+            ly = 15 + breath
         else:
-            legs = ((ox + 6, leg_y), (ox + 8, leg_y))
-            boots = ((ox + 6, boot_y), (ox + 9, boot_y))
-        for lx, ly in legs:
-            self._px3(surf, lx, ly, lw, boot_y - leg_y, pants)
-        for bx, by in boots:
-            self._px3(surf, bx, by, lw + 1, 2, boot, lit=False)
+            hx, hy, hw, hh = 8, 3 + breath, 7, 6
+            tx, ty, tw, th = 8, 9 + breath, 8, 7
+            ly = 16 + breath
 
-        # —— torso / class silhouette ——
-        tw = 8 if not short else 6
-        th = leg_y - torso_y
-        self._px3(surf, ox + 4, torso_y, tw, th, outfit)
-        # belt
-        self._px(surf, ox + 4, torso_y + th - 2, tw, 1, _shade(outfit, -40))
-        self._px(surf, ox + 7, torso_y + th - 2, 2, 1, (180, 150, 60))
+        hx += body_x
+        tx += body_x
+
+        # legs
+        pa.fill_rect_shaded(surf, tx + 1 + leg_l, ly, 3, 5, pants)
+        pa.fill_rect_shaded(surf, tx + 4 + leg_r, ly, 3, 5, pants)
+        pa.fill_rect(surf, tx + 1 + leg_l, ly + 5, 3, 2, boot)
+        pa.fill_rect(surf, tx + 4 + leg_r, ly + 5, 3, 2, boot)
+
+        # torso
+        pa.fill_rect_shaded(surf, tx, ty, tw, th, outfit)
+        pa.fill_rect(surf, tx, ty + th - 1, tw, 1, pa.shade(outfit, -40))
+        pa.put(surf, tx + tw // 2, ty + th - 1, pa.PALETTE["gold"])
 
         if self._has("dress", "torn_dress", "robe") or cls in {"mage", "cleric", "noble"}:
-            skirt = _shade(outfit, -12)
-            self._px3(surf, ox + 3, torso_y + th - 3, tw + 2, 5, skirt)
-            if self._has("torn_dress"):
-                self._px(surf, ox + 4, torso_y + th + 1, 2, 2, (20, 18, 22))
+            pa.fill_rect_shaded(surf, tx - 1, ty + th - 2, tw + 2, 5, pa.shade(outfit, -10))
         if self._has("cloak") or cls == "ranger":
-            self._px3(surf, ox + 2, torso_y, 2, th + 3, _shade(outfit, -40))
-            self._px(surf, ox + 2, torso_y + th + 2, 3, 1, _shade(outfit, -50))
+            cloak_sway = arm_swing if pose == "walk" else breath
+            pa.fill_rect_shaded(surf, tx - 2 + cloak_sway, ty, 2, th + 3, pa.shade(outfit, -40))
         if self._has("apron") or cls == "bartender":
-            self._px3(surf, ox + 5, torso_y + 2, 5, th - 1, (210, 205, 190))
-            self._px(surf, ox + 6, torso_y + 4, 3, 1, (160, 40, 50))
+            pa.fill_rect_shaded(surf, tx + 1, ty + 2, tw - 2, th - 1, pa.PALETTE["bone"])
         if self._has("muscle") or cls == "barbarian":
-            self._px3(surf, ox + 3, torso_y + 1, 2, 5, _shade(skin, -8))
-            self._px3(surf, ox + 11, torso_y + 1, 2, 5, _shade(skin, -8))
-            # fur waist
-            self._px(surf, ox + 4, torso_y + th - 3, tw, 2, (90, 70, 45))
+            pa.fill_rect_shaded(surf, tx - 1, ty + 1, 2, 4, pa.shade(skin, -8))
+            pa.fill_rect_shaded(surf, tx + tw - 1, ty + 1, 2, 4, pa.shade(skin, -8))
+            pa.fill_rect(surf, tx, ty + th - 2, tw, 2, pa.PALETTE["wood"])
         if cls == "warrior":
-            # chest plate
-            self._px(surf, ox + 5, torso_y + 1, tw - 2, 3, _shade(outfit, 25))
-            self._px(surf, ox + 6, torso_y + 2, 1, 2, _shade(outfit, 40))
+            pa.fill_rect(surf, tx + 1, ty + 1, tw - 2, 3, pa.shade(outfit, 25))
         if cls == "rogue":
-            self._px(surf, ox + 5, torso_y + 2, tw - 2, 1, _shade(outfit, -45))
-            self._px(surf, ox + 5, torso_y + 5, tw - 2, 1, _shade(outfit, -45))
+            pa.fill_rect(surf, tx + 1, ty + 2, tw - 2, 1, pa.shade(outfit, -45))
+            pa.fill_rect(surf, tx + 1, ty + 5, tw - 2, 1, pa.shade(outfit, -45))
 
-        # front arm
-        arm_x = ox + 11 if not short else ox + 9
-        self._px3(surf, arm_x, torso_y + 1, 2, 5, skin)
-        self._px(surf, arm_x, torso_y + 5, 2, 1, _shade(skin, -20))
+        # arm
+        arm_x = tx + tw - 1 + arm_swing
+        pa.fill_rect_shaded(surf, arm_x, ty + 1, 2, 5, skin)
 
-        # —— head ——
-        hw, hh = (7, 6) if not short else (7, 5)
-        hx = ox + 5
-        self._px3(surf, hx, head_y, hw, hh, skin)
-        # nose hint
-        self._px(surf, hx + hw - 1, head_y + 2, 1, 2, _shade(skin, -15))
-
+        # head
+        pa.fill_rect_shaded(surf, hx, hy, hw, hh, skin)
         if not self._has("bald"):
-            self._px3(surf, hx, head_y - 2, hw, 3, hair, lit=False)
-            self._px(surf, hx - 1, head_y, 1, 4, hair)
-            if not short:
-                self._px(surf, hx + hw, head_y + 1, 1, 3, hair)
+            pa.fill_rect(surf, hx, hy - 2, hw, 3, hair)
+            pa.fill_rect(surf, hx - 1, hy, 1, 3, hair)
 
         if self.spec.race_id == "tiefling" or self._has("horns"):
             horn = (45, 32, 38)
-            self._px3(surf, hx, head_y - 4, 2, 4, horn, lit=False)
-            self._px3(surf, hx + hw - 2, head_y - 4, 2, 4, horn, lit=False)
-            self._px(surf, hx - 1, head_y - 3, 1, 1, horn)
-            self._px(surf, hx + hw, head_y - 3, 1, 1, horn)
+            pa.fill_rect(surf, hx, hy - 4, 2, 3, horn)
+            pa.fill_rect(surf, hx + hw - 2, hy - 4, 2, 3, horn)
         if self.spec.race_id in {"elf", "half_elf"} or self._has("ears"):
-            self._px(surf, hx + hw, head_y + 1, 3, 2, skin)
-            self._px(surf, hx + hw + 2, head_y, 1, 1, skin)
+            pa.fill_rect(surf, hx + hw, hy + 1, 3, 2, skin)
         if self.spec.race_id == "goblinoid":
-            self._px(surf, hx - 2, head_y + 1, 2, 2, skin)
-            self._px(surf, hx + hw, head_y + 1, 2, 2, skin)
+            pa.fill_rect(surf, hx - 2, hy + 1, 2, 2, skin)
+            pa.fill_rect(surf, hx + hw, hy + 1, 2, 2, skin)
         if self.spec.race_id == "gnome" or self._has("hat") or cls == "mage":
-            hat = (55, 40, 90) if cls == "mage" else ((50, 120, 70) if self.spec.race_id == "gnome" else _shade(outfit, 20))
-            self._px3(surf, hx - 1, head_y - 2, hw + 2, 2, hat)
-            self._px3(surf, hx + 1, head_y - 5, hw - 2, 3, hat)
+            hat = pa.PALETTE["indigo"] if cls == "mage" else (
+                (50, 120, 70) if self.spec.race_id == "gnome" else pa.shade(outfit, 20)
+            )
+            pa.fill_rect_shaded(surf, hx - 1, hy - 2, hw + 2, 2, hat)
+            pa.fill_rect_shaded(surf, hx + 1, hy - 5, hw - 2, 3, hat)
             if cls == "mage":
-                self._px(surf, hx + hw // 2, head_y - 6, 2, 1, (200, 180, 60))
+                pa.put(surf, hx + hw // 2, hy - 6, pa.PALETTE["gold"])
         if cls == "warrior":
-            # nasal helm
-            self._px3(surf, hx, head_y - 1, hw, 2, _shade(outfit, 10), lit=False)
-            self._px(surf, hx + hw // 2, head_y + 1, 1, 3, _shade(outfit, -20))
+            pa.fill_rect(surf, hx, hy - 1, hw, 2, pa.shade(outfit, 10))
+            pa.fill_rect(surf, hx + hw // 2, hy + 1, 1, 3, pa.shade(outfit, -20))
         if self._has("scarf"):
-            self._px3(surf, hx, head_y + hh - 1, hw, 2, (160, 40, 50))
+            pa.fill_rect(surf, hx, hy + hh - 1, hw, 2, pa.PALETTE["wine"])
         if self._has("hood") or cls == "rogue":
-            hood = _shade(outfit, -25)
-            self._px3(surf, hx - 1, head_y - 2, hw + 2, 3, hood, lit=False)
-            self._px(surf, hx - 1, head_y + 1, 1, 3, hood)
-            self._px(surf, hx + hw, head_y + 1, 1, 3, hood)
+            hood = pa.shade(outfit, -25)
+            pa.fill_rect(surf, hx - 1, hy - 2, hw + 2, 3, hood)
+            pa.fill_rect(surf, hx - 1, hy + 1, 1, 3, hood)
+            pa.fill_rect(surf, hx + hw, hy + 1, 1, 3, hood)
 
-        eye = (255, 200, 80) if self.spec.race_id == "tiefling" else outline
+        eye = (255, 200, 80) if self.spec.race_id == "tiefling" else pa.PALETTE["outline"]
         if ghost:
             eye = (200, 230, 255)
         if self.spec.race_id == "undead" or self._has("rot"):
             eye = (80, 200, 90)
-        self._px(surf, hx + hw - 2, head_y + 2, 1, 1, eye)
-        self._px(surf, hx + hw - 2, head_y + 3, 1, 1, (240, 240, 240))
+        pa.put(surf, hx + hw - 2, hy + 2, eye)
+        pa.put(surf, hx + hw - 2, hy + 3, (240, 240, 240))
 
         if self._has("bite_marks"):
-            self._px(surf, hx + 1, head_y + 3, 1, 1, (140, 40, 50))
-            self._px(surf, hx + 2, head_y + 4, 1, 1, (140, 40, 50))
+            pa.put(surf, hx + 1, hy + 3, pa.PALETTE["wine"])
+            pa.put(surf, hx + 2, hy + 4, pa.PALETTE["wine"])
         if self._has("rot") or self.spec.race_id == "undead":
-            self._px(surf, hx + 1, head_y + 3, 2, 1, _shade(skin, -45))
-            self._px(surf, hx + 3, head_y + 4, 1, 1, (40, 60, 40))
+            pa.fill_rect(surf, hx + 1, hy + 3, 2, 1, pa.shade(skin, -45))
         if dwarf or self.spec.race_id == "gnome":
             beard = (210, 200, 180) if dwarf else (180, 160, 120)
-            self._px3(surf, hx, head_y + hh, hw - 1, 3, beard, lit=False)
-            self._px(surf, hx + 1, head_y + hh + 2, hw - 3, 1, _shade(beard, -20))
+            pa.fill_rect(surf, hx, hy + hh, hw - 1, 3, beard)
 
-        # —— gear (distinct silhouettes) ——
+        # gear
+        wx = tx + tw + weapon_x
+        wy = ty + weapon_y
         if self._has("sword", "rapier", "scimitar") or cls == "warrior":
-            blade = (210, 210, 220)
-            self._px(surf, ox + 14, torso_y - 1, 1, 10, blade)
-            self._px(surf, ox + 14, torso_y - 1, 1, 2, (240, 240, 250))
-            self._px(surf, ox + 13, torso_y + 8, 3, 1, (90, 70, 40))
-            self._px(surf, ox + 14, torso_y + 9, 1, 2, (70, 50, 30))
+            pa.fill_rect(surf, wx, wy - 1, 1, 10, pa.PALETTE["metal_lit"])
+            pa.fill_rect(surf, wx - 1, wy + 7, 3, 1, pa.PALETTE["wood"])
         if self._has("dagger") or cls == "rogue":
-            self._px(surf, ox + 14, torso_y + 2, 1, 5, (200, 200, 210))
-            self._px(surf, ox + 13, torso_y + 6, 3, 1, (80, 60, 40))
-            self._px(surf, ox + 2, torso_y + 3, 1, 4, (200, 200, 210))
+            pa.fill_rect(surf, wx, wy + 2, 1, 5, pa.PALETTE["metal_lit"])
+            pa.fill_rect(surf, tx - 1, ty + 3, 1, 4, pa.PALETTE["metal_lit"])
         if self._has("axe") or cls == "barbarian":
-            self._px(surf, ox + 14, torso_y, 1, 9, (90, 60, 35))
-            self._px3(surf, ox + 13, torso_y, 4, 3, (160, 160, 170))
+            pa.fill_rect(surf, wx, wy, 1, 9, pa.PALETTE["wood"])
+            pa.fill_rect_shaded(surf, wx - 1, wy, 4, 3, pa.PALETTE["metal"])
         if self._has("shield") or cls == "warrior":
-            self._px3(surf, ox + 1, torso_y + 1, 4, 6, (85, 95, 115))
-            self._px(surf, ox + 2, torso_y + 2, 2, 4, (150, 155, 175))
-            self._px(surf, ox + 3, torso_y + 3, 1, 2, (180, 40, 48))
+            pa.fill_rect_shaded(surf, tx - 3, ty + 1, 3, 6, pa.PALETTE["steel"])
+            pa.put(surf, tx - 2, ty + 3, pa.PALETTE["wine"])
         if self._has("bow") or cls == "ranger":
-            self._px(surf, ox + 14, torso_y - 2, 1, 12, (120, 85, 45))
-            self._px(surf, ox + 15, torso_y, 1, 8, (180, 170, 140))
-            # quiver
-            self._px3(surf, ox + 3, torso_y + 2, 2, 5, (90, 60, 40))
-            self._px(surf, ox + 3, torso_y + 1, 1, 2, (200, 200, 210))
-            self._px(surf, ox + 4, torso_y + 1, 1, 2, (200, 200, 210))
+            pa.fill_rect(surf, wx, wy - 2, 1, 12, pa.PALETTE["wood_lit"])
+            pa.fill_rect(surf, wx + 1, wy, 1, 8, pa.PALETTE["bone"])
+            pa.fill_rect_shaded(surf, tx - 2, ty + 2, 2, 5, pa.PALETTE["wood"])
         if self._has("staff") or cls == "mage":
-            self._px(surf, ox + 14, head_y, 1, boot_y - head_y + 1, (100, 70, 40))
-            self._px3(surf, ox + 13, head_y - 1, 3, 3, (140, 90, 200))
-            self._px(surf, ox + 14, head_y, 1, 1, (220, 200, 255))
+            pa.fill_rect(surf, wx, hy, 1, ly + 6 - hy, pa.PALETTE["wood"])
+            pa.fill_rect_shaded(surf, wx - 1, hy - 1, 3, 3, (140, 90, 200))
+            pa.put(surf, wx, hy, pa.PALETTE["spark"])
         if self._has("holy_symbol") or cls == "cleric":
-            self._px(surf, ox + 7, torso_y + 2, 3, 3, (210, 180, 70))
-            self._px(surf, ox + 8, torso_y + 1, 1, 5, (210, 180, 70))
-            self._px(surf, ox + 6, torso_y + 3, 5, 1, (210, 180, 70))
+            pa.fill_rect(surf, tx + 2, ty + 2, 3, 3, pa.PALETTE["gold"])
+            pa.fill_rect(surf, tx + 3, ty + 1, 1, 5, pa.PALETTE["gold"])
         if self._has("rapier") or cls == "noble":
-            self._px(surf, ox + 14, torso_y, 1, 9, (220, 220, 230))
-            self._px(surf, ox + 13, torso_y + 1, 3, 1, (180, 150, 60))
+            pa.fill_rect(surf, wx, wy, 1, 9, pa.PALETTE["metal_lit"])
+            pa.fill_rect(surf, wx - 1, wy + 1, 3, 1, pa.PALETTE["gold"])
         if self._has("mug"):
-            self._px3(surf, ox + 13, torso_y + 3, 3, 4, (100, 60, 40))
-            self._px(surf, ox + 14, torso_y + 4, 1, 2, (140, 40, 50))
+            pa.fill_rect_shaded(surf, wx - 1, ty + 3, 3, 4, pa.PALETTE["wood"])
+            pa.fill_rect(surf, wx, ty + 4, 1, 2, pa.PALETTE["wine"])
         if self._has("doll"):
-            self._px3(surf, ox + 13, torso_y + 4, 3, 5, (140, 90, 70))
-            self._px(surf, ox + 14, torso_y + 4, 1, 1, skin)
+            pa.fill_rect_shaded(surf, wx - 1, ty + 4, 3, 5, (140, 90, 70))
         if self._has("ribbon"):
-            self._px(surf, hx + 1, head_y - 1, 3, 1, (180, 40, 60))
-            self._px(surf, hx + 2, head_y, 1, 2, (180, 40, 60))
+            pa.fill_rect(surf, hx + 1, hy - 1, 3, 1, pa.PALETTE["rose"])
         if self._has("coin_pouch"):
-            self._px3(surf, ox + 4, leg_y - 1, 3, 3, (160, 130, 50))
+            pa.fill_rect_shaded(surf, tx, ly - 1, 3, 3, pa.PALETTE["gold"])
         if self._has("earrings"):
-            self._px(surf, hx + hw, head_y + 3, 1, 2, (220, 180, 60))
+            pa.put(surf, hx + hw, hy + 3, pa.PALETTE["gold"])
         if self._has("cards"):
-            self._px3(surf, ox + 13, torso_y + 2, 3, 5, (230, 220, 210))
-            self._px(surf, ox + 14, torso_y + 3, 1, 2, (160, 40, 50))
+            pa.fill_rect_shaded(surf, wx - 1, ty + 2, 3, 5, pa.PALETTE["bone"])
+            pa.put(surf, wx, ty + 3, pa.PALETTE["wine"])
         if self._has("shambling"):
-            self._px(surf, ox + 3, torso_y + 2, 2, 3, _shade(skin, -30))
-            self._px(surf, ox + 12, torso_y + 4, 2, 2, (50, 70, 40))
+            pa.fill_rect(surf, tx - 1, ty + 2, 2, 3, pa.shade(skin, -30))
 
         if ghost:
-            self._px(surf, ox + 3, boot_y + 1, tw + 2, 1, _shade(outfit, 45))
-            self._px(surf, ox + 2, boot_y + 2, tw + 4, 1, _shade(outfit, 25))
+            pa.fill_rect(surf, tx - 1, ly + 6, tw + 2, 1, pa.shade(outfit, 40))
 
         return surf
 
@@ -533,12 +515,6 @@ def get_sprite_for_visual(
     scale: int = 2,
     fallback_team_player: bool = False,
 ) -> CharacterSprite | None:
-    """
-    Resolve combat ``visual_id`` to a sprite.
-
-    Supports cast ids from ``characters.json`` and ``pc:race:class`` tokens
-    produced by the campaign combat bridge for player sheets.
-    """
     vid = (visual_id or "").strip()
     if not vid:
         if fallback_team_player:
@@ -564,12 +540,20 @@ def blit_character(
     scale: int = 2,
     facing_right: bool = True,
     anchor: str = "midbottom",
+    moving: bool = False,
+    phase: float = 0.0,
+    pose: str | None = None,
 ) -> bool:
     """Draw cast member / pc: visual at dest. Returns False if unknown id."""
     spr = get_sprite_for_visual(character_id, scale=scale)
     if spr is None:
         return False
-    frame = spr.frame(facing_right=facing_right, moving=False, phase=0.0)
+    frame = spr.frame(
+        facing_right=facing_right,
+        moving=moving,
+        phase=phase,
+        pose=pose,
+    )
     if anchor == "midbottom":
         rect = frame.get_rect(midbottom=dest)
     elif anchor == "center":

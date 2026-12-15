@@ -295,10 +295,31 @@ class CombatRenderer:
                 vid = raw_vid
             else:
                 vid = resolve_visual_id(entity_name=ent.name, visual_id=raw_vid) or raw_vid
+            pose = None
+            facing = True
+            moving = False
+            phase = 0.0
+            if vfx is not None:
+                # Walk frames while path-tweening
+                if any(m.entity_id == ent.id and not m.done for m in vfx.movements):
+                    moving = True
+                    phase = (pygame.time.get_ticks() % 500) / 500.0
+                hit = vfx._poses().get(ent.id)
+                if hit is not None:
+                    pose, facing = hit
+                    phase = 0.35 if pose == "attack" else 0.5
             drawn = False
             if vid:
                 drawn = blit_character(
-                    surface, vid, feet, scale=2, facing_right=True, anchor="midbottom"
+                    surface,
+                    vid,
+                    feet,
+                    scale=2,
+                    facing_right=facing,
+                    anchor="midbottom",
+                    moving=moving,
+                    phase=phase,
+                    pose=pose,
                 )
             if not drawn:
                 spr = get_sprite_for_visual(
@@ -307,7 +328,12 @@ class CombatRenderer:
                     fallback_team_player=(ent.team == PLAYER_TEAM),
                 )
                 if spr is not None:
-                    frame = spr.frame(facing_right=True, moving=False, phase=0.0)
+                    frame = spr.frame(
+                        facing_right=facing,
+                        moving=moving,
+                        phase=phase,
+                        pose=pose,
+                    )
                     surface.blit(frame, frame.get_rect(midbottom=feet))
                     drawn = True
             if not drawn:

@@ -12,7 +12,7 @@
 - Жанр: исследование локаций + **походовый тактический бой** (сетка).
 - Правила: **упрощённый D&D 5e SRD MVP** (не полный 5e).
 - Стек: **Python 3.11+**, **pygame**, **pytest**, контент в `data/*.json`.
-- Графика: **процедурные** тайлы, здания, интерьеры, предметы и спрайты (без внешних PNG-паков в git).
+- Графика: **процедурный современный 16/32-bit indie pixel-art** (палитра Баровии, 1px outline, idle/walk/attack/hurt, атмосфера) — без внешних PNG в git.
 
 ### Сюжетный каркас
 
@@ -41,7 +41,7 @@ python main.py
 | `python main.py` | Кампания (основная игра) |
 | `python play_pygame.py` | Отдельный конструктор тактического боя |
 | `python demo.py` | Headless-демо `combat_engine` |
-| `pytest` | Тесты (**177**) |
+| `pytest` | Тесты (**184**) |
 
 Повторный запуск (venv уже создан):
 
@@ -110,14 +110,15 @@ Game/
     scenes/               # Boot, Intro, Create, World, Interior, Combat,
                           # Dialogue, Shop, EncounterEvent
     world/                # map, interior, death_house
-    gfx/                  # тайлы, здания, интерьеры, спрайты, prop_icons, hud_panel
+    gfx/                  # pixel_art, animator, atmosphere, tiles, buildings,
+                          # interiors, character_sprites, prop_icons, hud_panel
   data/
     campaign.json, locations.json, game_master.json
     races.json, classes.json, items.json, monsters.json, companions.json
     characters.json           # каст сценария: раса/класс/внешность
     actions.json, templates.json, maps.json   # контент combat_engine
     maps/village_barovia.json, maps/death_house.json
-  tests/                  # pytest (177)
+  tests/                  # pytest (184)
   saves/                  # локальные сейвы (не в git)
 ```
 
@@ -146,11 +147,14 @@ Game/
 
 | Модуль | Роль |
 |--------|------|
-| `tiles.py` | Земля: дорога / трава / туман / кладбище; деревья (3 варианта) |
+| `pixel_art.py` | Палитра Баровии, 1px outline, шейдинг, NN-scale, портретные рамки |
+| `animator.py` | Idle/walk/attack/hurt контроллер + `CombatPoseBook` |
+| `atmosphere.py` | Динамический свет (факелы/очаг/fire spells), туман, пыль |
+| `tiles.py` | Земля 32×32: булыжник / трава / туман / кладбище; деревья |
 | `buildings.py` | POI деревни: таверна, церковь, особняк, лавка, Дом смерти… |
 | `interiors.py` | Выпечка комнат (стены, пол, мебель) под `tile_size` |
 | `prop_icons.py` | Предметы по имени (бокал, очаг, факел, алтарь…) |
-| `character_sprites.py` | Раса/класс/каст: силуэты с оружием и отличиями |
+| `character_sprites.py` | Шаблоны 24×24: 4 idle / 4 walk / 3 attack / 2 hurt + портрет 32×32 |
 | `hud_panel.py` | Непрозрачные панели HUD без наложений текста |
 
 ### Simplified D&D (MVP)
@@ -181,7 +185,7 @@ Game/
 
 ## Status (2026-12-16)
 
-**Сделано (актуальный `main` после merge `dev-combat-feel-fix`)**
+**Сделано (ветка `dev-modern-pixelart` → PR в `main`)**
 
 *Кампания / мир*
 - Каркас pygame, расы/классы, кости, готический UI; Quick start (Windows).
@@ -189,9 +193,9 @@ Game/
 - Диалоги, память тем, unique-лут, сейвы; эскорт Ирины / Гертруда / Мадам Ева ждут следующих локаций.
 - **Дору** (подвал церкви): бой / заточение DC13 / отступление; флаги `doru_*`; квест `church_doru`.
 - **Дорожные встречи** на окраинах: волки / туманные зомби / патруль (~0.22 + кулдаун; скрытность ЛОВ DC12).
-- **Метла Дома смерти:** карта `broom_closet` (ближний бой доступен); в сюжетном бою **Бежать (Esc×2 / кнопка)**.
+- **Метла Дома смерти:** карта `broom_closet`; **Бежать (Esc×2 / кнопка)** в сюжетном бою.
 - **Интерьеры на весь экран** (`fit_interior_tile_size`); HUD-панели без наложений текста.
-- **Процедурная графика:** различимые тайлы/здания/предметы/классы; иконки props по имени.
+- **Modern pixel-art pipeline:** `pixel_art` + `animator` + `atmosphere`; спрайты 24×24 с idle/walk/attack/hurt; портреты 32×32 в диалогах и ПКМ-инспекторе; свет у очагов/факелов и вспышки fire spells.
 
 *Партия*
 - Спутники (до 4 в бою): найм Исмарка/Ирины; HUD «Отряд»; сейвы HP/состава/зелий.
@@ -200,17 +204,17 @@ Game/
 *Бой (`combat_engine` без pygame + `ui_pygame`)*
 - Сетка, OA, Dash / Disengage / Dodge, Half Cover (+2 AC), death saves, AOE/сейвы, sneak attack, second wind.
 - Тактический ИИ (`ai.py`); bridge PartyState ↔ CombatScene; Initiative Tracker; VFX.
-- **UX:** ПКМ-инспектор; плашка `%` / SAVE DC / HEAL; процедурный звук (mute **V**).
-- **Feel:** ЛКМ по врагу вне досягаемости = подход+атака; VFX урона после анимации хода; справка умений + briefing карточка; `house_wrath` пояснён.
+- **UX:** ПКМ-инспектор **с портретом**; плашка `%` / SAVE DC / HEAL; процедурный звук (mute **V**).
+- **Feel:** ЛКМ = подход+атака; walk-кадры на path-tween; attack/hurt позы; справка умений + briefing; `house_wrath` пояснён.
 - **Баланс 1 ур.:** primary array 15/14/13; class kit первым; fire_bolt 1d10+мод.
-- Тесты: **pytest 177**.
+- Тесты: **pytest 184**.
 
 **Не сделано / слабые места**
 
 - Лагерь Вистани / Мадам Ева / Тарокка; следующие карты глав.
-- Спрайты спутников на World-карте; ¾ cover; mid-combat saves; volume UI.
+- Спрайты спутников на World-карте (живые, не baked); ¾ cover; mid-combat saves; volume UI.
 - Межлокационные random encounters; полный 5e (слоты, реакции Shield/Ready).
-- Внешние pixel-art ассеты (сейчас всё procedural).
+- 8-направленная анимация / отдельные sheets (сейчас flip_x left/right).
 
 ## Review focus (механики — что просить дальше)
 
@@ -226,7 +230,7 @@ Game/
 8. **Тарокка / артефакты** — генерация мест vs фиксированный сценарий.
 9. **Случайные встречи** — MVP на окраинах деревни есть; межлокационные переходы / ночной цикл — дальше.
 10. **Сохранения** — что сохранять в бою / на этажах Дома смерти.
-11. **Графика** — procedural vs внешние спрайтшиты; анимация НПС на карте.
+11. **Графика** — больше направлений/кадров; live NPC на карте; particle budget.
 
 ## Decisions
 
@@ -263,12 +267,14 @@ Game/
 | 2026-12-16 | Справка умения в логе + briefing карточка; house_wrath пояснён | Игрок не понимал кнопки и «кто напал у выхода» (это гнев дома) |
 | 2026-12-16 | Интерьеры: `fit_interior_tile_size` + HUD-панели; props по имени | Маленькие комнаты выглядели как марка; текст HUD накладывался |
 | 2026-12-16 | Детализация procedural gfx (тайлы/здания/классы/иконки) | Типы должны читаться с первого взгляда без внешних ассетов |
+| 2026-12-16 | `pixel_art` + 24×24 banks (idle/walk/attack/hurt) + atmosphere | Современный indie pixel look без PNG; кэш поверхностей |
+| 2026-12-16 | Портреты 32×32 в DialogueScene и UnitInspector | Лица НПС/бойцов читаются в UI |
 
 ## Next (suggested order)
 
-1. Плейтест свежего `main` (деревня + интерьеры на весь экран; бой: ПКМ / % / справка умений).
+1. Плейтест `dev-modern-pixelart` / свежего `main` (анимации на карте, свет в таверне, портреты, бой: walk/attack/hurt).
 2. Следующая локация по одной: лагерь Вистани / Мадам Ева → Валлаки… (без «всего модуля сразу»).
-3. ¾ cover / Ready / Shield; volume в меню; спрайты спутников на карте.
+3. ¾ cover / Ready / Shield; volume в меню; живые спрайты спутников на карте.
 
 ## Open questions
 
@@ -276,4 +282,4 @@ Game/
 - Насколько близко к RAW 5e блоки монстров и заклинаний?
 - Свободное нападение на жителей vs только scripted/hostile?
 - Поражение в Доме смерти: reload / HP1 / сюжетный fail-forward?
-- Остаёмся на procedural art или подключаем sprite sheets?
+- Углублять procedural art (больше кадров/направлений) или подключаем sprite sheets?

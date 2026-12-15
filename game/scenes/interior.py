@@ -12,6 +12,7 @@ from game.entities.player import Player
 from game.gameplay.dialogue import dialogue_id_for_npc
 from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
+from game.gfx.atmosphere import Atmosphere, default_interior
 from game.gfx.fonts import get_font
 from game.gfx.hud_panel import blit_panel_lines
 from game.gfx.party_hud import draw_party_roster
@@ -66,7 +67,9 @@ class InteriorScene(Scene):
         self._journal = JournalPanel()
         self._pending_combat: str | None = None
         self._pending_dialogue: str | None = None
+        self.atmosphere: Atmosphere = default_interior()
         self._update_camera()
+        self._sync_interior_lights()
         refresh_narrator(
             self.world.party,
             location_id=self.world.campaign.location_id,
@@ -86,6 +89,23 @@ class InteriorScene(Scene):
             self._pending_dialogue = "doru"
             self.world.party.quests.start("church_doru", 1)
             self.world.party.quests.set_stage("church_doru", 1)
+
+    def _sync_interior_lights(self) -> None:
+        """Warm flicker around hearths, torches, lamps, altars."""
+        self.atmosphere.clear_lights()
+        ts = self.interior.tile_size
+        for obj in self.interior.objects:
+            key = f"{obj.id} {obj.name}".lower()
+            if any(
+                w in key
+                for w in ("очаг", "hearth", "факел", "torch", "ламп", "lamp", "алтар", "altar", "свеч")
+            ):
+                self.atmosphere.add_light(
+                    obj.x * ts + ts / 2,
+                    obj.y * ts + ts / 2,
+                    radius=ts * 2.2,
+                    flicker=1.4,
+                )
 
     def _label(self, text: str, color) -> pygame.Surface:
         key = f"{text}|{color}"
@@ -380,6 +400,9 @@ class InteriorScene(Scene):
         keys = pygame.key.get_pressed()
         self.player.update(dt, keys, self.interior)
         self._update_camera()
+        self.atmosphere.update(
+            dt, width=config.WINDOW_WIDTH, height=config.WINDOW_HEIGHT
+        )
         tick_narrator(self.world.party, dt)
         if self._msg_timer > 0:
             self._msg_timer = max(0.0, self._msg_timer - dt)
@@ -394,6 +417,9 @@ class InteriorScene(Scene):
             surface, self.camera_x, self.camera_y, focus_tile=(tx, ty)
         )
         self.player.draw(surface, self.camera_x, self.camera_y)
+        self.atmosphere.draw(
+            surface, camera_x=self.camera_x, camera_y=self.camera_y
+        )
 
         lines: list[tuple[pygame.Surface, None]] = [
             (self._title_font.render(self.interior.name, True, (230, 220, 200)), None),

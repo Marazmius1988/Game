@@ -121,27 +121,39 @@ class DialogueScene(Scene):
             return
 
         y = surface.get_height() - 340
-        surface.blit(self._font.render(self.view.title, True, config.COLOR_ACCENT), (60, y))
-        y += 32
+        text_x = 60
+        # Pixel portrait bust (32×32 procedural, scaled up)
+        from game.gfx.character_sprites import get_sprite_for_character, get_sprite_for_visual
+
+        spr = get_sprite_for_character(self.view.npc_id, scale=2) or get_sprite_for_visual(
+            self.view.npc_id, scale=2
+        )
+        if spr is not None:
+            portrait = spr.portrait()
+            big = pygame.transform.scale(portrait, (portrait.get_width() * 3, portrait.get_height() * 3))
+            surface.blit(big, (56, y))
+            text_x = 56 + big.get_width() + 16
+        surface.blit(self._font.render(self.view.title, True, config.COLOR_ACCENT), (text_x, y))
+        y += 36
         words = self.view.text.split()
         line = ""
-        max_w = surface.get_width() - 140
+        max_w = surface.get_width() - text_x - 60
         for word in words:
             test = (line + " " + word).strip()
             if self._small.size(test)[0] > max_w:
-                surface.blit(self._small.render(line, True, config.COLOR_TEXT), (60, y))
+                surface.blit(self._small.render(line, True, config.COLOR_TEXT), (text_x, y))
                 y += 20
                 line = word
             else:
                 line = test
         if line:
-            surface.blit(self._small.render(line, True, config.COLOR_TEXT), (60, y))
+            surface.blit(self._small.render(line, True, config.COLOR_TEXT), (text_x, y))
             y += 28
 
         for i, ch in enumerate(self.view.choices):
             surface.blit(
                 self._small.render(f"{i + 1}. {ch.text}", True, (220, 200, 140)),
-                (70, y),
+                (text_x + 10, y),
             )
             y += 22
 

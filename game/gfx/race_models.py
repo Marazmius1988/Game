@@ -10,7 +10,7 @@ from functools import lru_cache
 
 import pygame
 
-from game.gfx.character_sprites import CharacterSprite, SpriteSpec, get_sprite
+from game.gfx.character_sprites import CharacterSprite, get_sprite
 
 
 class RaceModel:
@@ -29,8 +29,23 @@ class RaceModel:
         self.width = self._sprite.width
         self.height = self._sprite.height
 
-    def frame(self, *, facing_right: bool, moving: bool, phase: float) -> pygame.Surface:
-        return self._sprite.frame(facing_right=facing_right, moving=moving, phase=phase)
+    def frame(
+        self,
+        *,
+        facing_right: bool,
+        moving: bool,
+        phase: float,
+        pose: str | None = None,
+    ) -> pygame.Surface:
+        return self._sprite.frame(
+            facing_right=facing_right,
+            moving=moving,
+            phase=phase,
+            pose=pose,
+        )
+
+    def portrait(self) -> pygame.Surface:
+        return self._sprite.portrait()
 
 
 def _default_features(race_id: str, class_id: str) -> tuple[str, ...]:
