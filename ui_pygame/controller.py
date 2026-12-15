@@ -62,6 +62,10 @@ def _is_heal_action(action: Action | None) -> bool:
     )
 
 
+def _is_aoe_action(action: Action | None) -> bool:
+    return action is not None and action.aoe_radius > 0 and action.save_ability is not None
+
+
 class CombatController:
     def __init__(
         self,
@@ -90,12 +94,16 @@ class CombatController:
         self.log_lines: list[str] = []
         self.selected_action_index = 0
         self.hover: Pos | None = None
+        self.hover_entity_id: str | None = None
+        self.mouse_pos: tuple[int, int] = (0, 0)
         self.end_turn_rect = pygame.Rect(0, 0, 0, 0)
         self.new_party_rect = pygame.Rect(0, 0, 0, 0)
         self.action_rects: list[pygame.Rect] = []
         self._ai_busy = False
         self._ai_phase: str | None = None
         self._ai_due_ms = 0
+        self._skip_busy = False
+        self._skip_due_ms = 0
         self.request_menu = False
         self.request_return = False
         if engine is not None and grid is not None and entities is not None:
@@ -117,9 +125,13 @@ class CombatController:
         self.log_lines = []
         self.selected_action_index = 0
         self.hover = None
+        self.hover_entity_id = None
+        self.mouse_pos = (0, 0)
         self._ai_busy = False
         self._ai_phase = None
         self._ai_due_ms = 0
+        self._skip_busy = False
+        self._skip_due_ms = 0
         self.request_menu = False
         self.request_return = False
         self.vfx.clear()
@@ -189,6 +201,12 @@ class CombatController:
         action = self.selected_action()
         if actor is None or action is None:
             return None
+        if not actor.resources.can_spend(action.action_type):
+            return None
+        if not actor.cooldown_ready(action):
+            return None
+        if _is_aoe_action(action):
+            return None
         eid = self.grid.entity_at(self.hover)
         if eid is None:
             return None
@@ -197,11 +215,9 @@ class CombatController:
             return None
         if chebyshev(actor.position, target.position) > action.range_cells:
             return None
-        if not actor.resources.can_spend(action.action_type):
-            return None
-        if not actor.cooldown_ready(action):
-            return None
         if _is_heal_action(action):
+            if action.has_tag("second_wind") or action.range_cells == 0:
+                return actor if target.id == actor.id else None
             return target if target.team == actor.team else None
         if action.is_attack and target.team != actor.team:
             return target
@@ -214,13 +230,47 @@ class CombatController:
             return None
         return t
 
+    def aoe_preview_cells(self) -> set[Pos]:
+        """Cells highlighted for the selected AOE spell under the cursor."""
+        if not self._is_player_turn() or self.hover is None:
+            return set()
+        actor = self.engine.current_actor
+        action = self.selected_action()
+        if actor is None or action is None or not _is_aoe_action(action):
+            return set()
+        if not actor.resources.can_spend(action.action_type):
+            return set()
+        if not actor.cooldown_ready(action):
+            return set()
+        if chebyshev(actor.position, self.hover) > action.range_cells:
+            return set()
+        if self.hover in self.grid.obstacles:
+            return set()
+        cells: set[Pos] = set()
+        ox, oy = self.hover
+        r = action.aoe_radius
+        for x in range(ox - r, ox + r + 1):
+            for y in range(oy - r, oy + r + 1):
+                if max(abs(x - ox), abs(y - oy)) <= r:
+                    if self.grid.is_in_bounds((x, y)) and (x, y) not in self.grid.obstacles:
+                        cells.add((x, y))
+        return cells
+
     def _maybe_schedule_ai(self) -> None:
         if self.engine.is_finished:
             return
         actor = self.engine.current_actor
-        if actor is None or actor.team == PLAYER_TEAM:
+        if actor is None:
             self._ai_busy = False
             self._ai_phase = None
+            return
+        if actor.team == PLAYER_TEAM:
+            self._ai_busy = False
+            self._ai_phase = None
+            # Auto-skip unconscious / stunned player turns after death-save VFX
+            if actor.is_alive and not actor.can_act():
+                self._skip_busy = True
+                self._skip_due_ms = pygame.time.get_ticks() + AI_END_DELAY_MS
             return
         self._ai_busy = True
         self._ai_phase = "act"
@@ -250,6 +300,16 @@ class CombatController:
 
     def update(self, dt: float = 1 / 60) -> None:
         self.vfx.update(dt)
+        if self._skip_busy:
+            if self.vfx.is_busy:
+                return
+            if pygame.time.get_ticks() < self._skip_due_ms:
+                return
+            self._skip_busy = False
+            if not self.engine.is_finished:
+                self.engine.advance()
+                self._maybe_schedule_ai()
+            return
         if not self._ai_busy or self._ai_phase is None:
             return
         # Hold AI until movement / attack VFX finish so turns read sequentially
@@ -281,10 +341,26 @@ class CombatController:
         assert actor is not None
         action = self.selected_action()
 
+        if action is not None and _is_aoe_action(action):
+            try:
+                self.engine.execute_action(actor, action, target_pos=pos)
+            except OutOfRangeError:
+                pass
+            return
+
         eid = self.grid.entity_at(pos)
         if eid is not None:
             target = next((e for e in self.entities if e.id == eid and e.is_alive), None)
             if target is not None and action is not None:
+                if _is_heal_action(action) and (
+                    action.has_tag("second_wind") or action.range_cells == 0
+                ):
+                    if target.id == actor.id:
+                        try:
+                            self.engine.execute_action(actor, action, target=actor)
+                        except OutOfRangeError:
+                            pass
+                    return
                 hostile = target.team != actor.team
                 if action.is_attack and hostile:
                     try:
@@ -313,7 +389,15 @@ class CombatController:
         if event.type == pygame.KEYDOWN:
             return self._on_key(event.key)
         if event.type == pygame.MOUSEMOTION:
-            self.hover = self.renderer.pos_at_pixel(*event.pos, self.grid)
+            self.mouse_pos = event.pos
+            bar_hit = self.renderer.initiative_bar.hit_test(*event.pos)
+            self.hover_entity_id = bar_hit
+            if bar_hit is None:
+                self.hover = self.renderer.pos_at_pixel(*event.pos, self.grid)
+            else:
+                # Keep grid hover on the hovered fighter for aim/path clarity
+                ent = next((e for e in self.entities if e.id == bar_hit), None)
+                self.hover = ent.position if ent is not None and ent.is_alive else None
             return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self._on_click(event.pos)
@@ -401,6 +485,9 @@ class CombatController:
             action_rects=self.action_rects,
             new_party_rect=self.new_party_rect,
             vfx=self.vfx,
+            aoe_preview=self.aoe_preview_cells(),
+            hover_entity_id=self.hover_entity_id,
+            mouse_pos=self.mouse_pos if self.hover_entity_id else None,
         )
 
 

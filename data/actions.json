@@ -30,6 +30,7 @@
     "damage_type": "piercing",
     "range_cells": 6,
     "is_attack": true,
+    "tags": ["ranged", "sneak_attack_weapon"],
     "description": "Дальнобойная атака (6 клеток)"
   },
   "dagger": {
@@ -40,7 +41,61 @@
     "damage_type": "piercing",
     "range_cells": 1,
     "is_attack": true,
+    "tags": ["finesse", "light", "sneak_attack_weapon"],
     "description": "Лёгкое оружие ближнего боя"
+  },
+  "second_wind": {
+    "name": "Второе дыхание",
+    "action_type": "bonus_action",
+    "ability": "con",
+    "damage_formula": "1d10+1",
+    "damage_type": "none",
+    "range_cells": 0,
+    "cooldown_turns": 99,
+    "is_attack": false,
+    "is_heal": true,
+    "tags": ["second_wind"],
+    "description": "Воин: 1d10 + уровень HP; 1 раз за бой"
+  },
+  "fire_bolt": {
+    "name": "Огненный снаряд",
+    "action_type": "action",
+    "ability": "int",
+    "damage_formula": "1d10",
+    "damage_type": "fire",
+    "range_cells": 12,
+    "is_attack": true,
+    "description": "Заговор мага: одиночная огненная атака"
+  },
+  "burning_hands": {
+    "name": "Огненные ладони",
+    "action_type": "action",
+    "ability": "int",
+    "damage_formula": "3d6",
+    "damage_type": "fire",
+    "range_cells": 2,
+    "aoe_radius": 1,
+    "save_ability": "dex",
+    "half_damage_on_save": true,
+    "cooldown_turns": 3,
+    "is_attack": false,
+    "tags": ["aoe", "spell"],
+    "description": "AOE огонь: спасбросок ЛОВ, половина при успехе"
+  },
+  "thunderwave": {
+    "name": "Волна грома",
+    "action_type": "action",
+    "ability": "int",
+    "damage_formula": "2d8",
+    "damage_type": "thunder",
+    "range_cells": 1,
+    "aoe_radius": 1,
+    "save_ability": "con",
+    "half_damage_on_save": true,
+    "cooldown_turns": 3,
+    "is_attack": false,
+    "tags": ["aoe", "spell"],
+    "description": "AOE гром вокруг клетки: спасбросок ТЕЛ"
   },
   "mace": {
     "name": "Булава",
@@ -63,6 +118,40 @@
     "is_attack": false,
     "is_heal": true,
     "description": "Бонусное лечение союзника на расстоянии"
+  },
+  "potion_healing": {
+    "name": "Зелье лечения",
+    "action_type": "bonus_action",
+    "ability": "wis",
+    "damage_formula": "2d4+2",
+    "damage_type": "none",
+    "range_cells": 1,
+    "cooldown_turns": 99,
+    "is_attack": false,
+    "is_heal": true,
+    "description": "inventory:potion_healing"
+  },
+  "shortsword": {
+    "name": "Короткий меч",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+2",
+    "damage_type": "piercing",
+    "range_cells": 1,
+    "is_attack": true,
+    "tags": ["finesse", "light", "sneak_attack_weapon"],
+    "description": "Лёгкий меч (инвентарь / спутники)"
+  },
+  "rapier": {
+    "name": "Рапира",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d8+2",
+    "damage_type": "piercing",
+    "range_cells": 1,
+    "is_attack": true,
+    "tags": ["finesse", "sneak_attack_weapon"],
+    "description": "Изящное фехтовальное оружие Ирины"
   },
   "greataxe": {
     "name": "Секира",
@@ -147,16 +236,6 @@
     "range_cells": 6,
     "is_attack": true,
     "description": "Костяной лучник"
-  },
-  "shortsword": {
-    "name": "Короткий меч",
-    "action_type": "action",
-    "ability": "dex",
-    "damage_formula": "1d6+2",
-    "damage_type": "piercing",
-    "range_cells": 1,
-    "is_attack": true,
-    "description": "Лёгкий меч"
   },
   "ogre_club": {
     "name": "Дубина огра",

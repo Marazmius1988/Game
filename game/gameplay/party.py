@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from game.gameplay.inventory import Inventory
 from game.gameplay.narrator import NarratorState
 from game.gameplay.quests import QuestLog
+
+if TYPE_CHECKING:
+    from game.characters.stats import CharacterSheet
+
+
+# Lead hero on WorldScene + up to 3 companions in combat
+MAX_PARTY_SIZE = 4
 
 
 @dataclass
@@ -20,6 +28,10 @@ class PartyState:
     # shop stock remaining; None key means use defaults from shop def
     shop_stock: dict[str, dict[str, int]] = field(default_factory=dict)
     narrator: NarratorState = field(default_factory=NarratorState)
+    xp: int = 0
+    """Accumulated XP (milestones may still gate level-ups)."""
+    companions: list["CharacterSheet"] = field(default_factory=list)
+    """Extra combatants beyond the lead hero on WorldScene / InteriorScene."""
 
     def remembered(self, npc_id: str, topic: str) -> bool:
         return topic in self.npc_memory.get(npc_id, set())
@@ -32,3 +44,50 @@ class PartyState:
 
     def set_flag(self, name: str, value: bool = True) -> None:
         self.flags[name] = value
+
+    @property
+    def party_size(self) -> int:
+        """Lead (1) + companions; combat cap is MAX_PARTY_SIZE."""
+        return 1 + len(self.companions)
+
+    def has_companion(self, companion_id: str) -> bool:
+        cid = companion_id.strip().lower()
+        return any((c.companion_id or "").lower() == cid for c in self.companions)
+
+    def companion_by_id(self, companion_id: str) -> "CharacterSheet | None":
+        cid = companion_id.strip().lower()
+        for c in self.companions:
+            if (c.companion_id or "").lower() == cid:
+                return c
+        return None
+
+    def add_companion(self, sheet: "CharacterSheet") -> tuple[bool, str]:
+        """Recruit a companion sheet. Returns (ok, message)."""
+        if not sheet.companion_id:
+            return False, "У спутника нет id шаблона."
+        if self.has_companion(sheet.companion_id):
+            return False, f"{sheet.name} уже в отряде."
+        if self.party_size >= MAX_PARTY_SIZE:
+            return False, f"В отряде уже {MAX_PARTY_SIZE} бойца."
+        self.companions.append(sheet)
+        self.set_flag(f"companion_{sheet.companion_id}")
+        return True, f"{sheet.name} присоединяется к отряду."
+
+    def remove_companion(self, companion_id: str) -> tuple[bool, str]:
+        cid = companion_id.strip().lower()
+        for i, c in enumerate(self.companions):
+            if (c.companion_id or "").lower() == cid:
+                name = c.name
+                del self.companions[i]
+                self.set_flag(f"companion_{c.companion_id}", False)
+                return True, f"{name} покидает отряд."
+        return False, "Такого спутника нет в отряде."
+
+    def roster_lines(self, lead: "CharacterSheet | None" = None) -> list[str]:
+        """Compact HP lines for HUD (lead optional + companions)."""
+        lines: list[str] = []
+        if lead is not None:
+            lines.append(f"★ {lead.name} {lead.hp}/{lead.max_hp}")
+        for c in self.companions:
+            lines.append(f"· {c.name} {c.hp}/{c.max_hp}")
+        return lines

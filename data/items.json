@@ -6,9 +6,31 @@
       "type": "weapon",
       "damage": "1d6",
       "ability": "str",
+      "combat_action": "shortsword",
       "cost_gp": 10,
       "unique": false,
       "notes": "Стартовое оружие"
+    },
+    {
+      "id": "rapier",
+      "name": "Рапира",
+      "type": "weapon",
+      "damage": "1d8",
+      "ability": "dex",
+      "combat_action": "rapier",
+      "cost_gp": 25,
+      "unique": false,
+      "notes": "Оружие Ирины"
+    },
+    {
+      "id": "potion_healing",
+      "name": "Зелье лечения",
+      "type": "consumable",
+      "combat_action": "potion_healing",
+      "cost_gp": 50,
+      "consumable": true,
+      "unique": false,
+      "notes": "В бою: бонусное действие, восстановить 2d4+2 HP"
     },
     {
       "id": "leather_armor",

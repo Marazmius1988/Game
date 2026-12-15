@@ -11,6 +11,7 @@ from game.entities.player import Player
 from game.gameplay.dialogue import dialogue_id_for_npc
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gfx.fonts import get_font
+from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import InteriorMap, get_interior
 
@@ -233,6 +234,7 @@ class InteriorScene(Scene):
         self.player.draw(surface, self.camera_x, self.camera_y)
 
         surface.blit(self._hint, (12, 12))
+        draw_party_roster(surface, self.world.party, self.player.sheet)
         inv = self.world.party.inventory.summary_line()
         surface.blit(self._label(inv, (180, 180, 160)), (12, surface.get_height() - 118))
 

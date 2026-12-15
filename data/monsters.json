@@ -10,6 +10,9 @@
       "attack_bonus": 4,
       "damage": "2d4+2",
       "xp": 50,
+      "xp_reward": 50,
+      "gold_reward": 0,
+      "loot_table": [],
       "tags": ["beast", "barovia_wilds"]
     },
     {
@@ -22,10 +25,12 @@
       "attack_bonus": 3,
       "damage": "1d6+1",
       "xp": 50,
+      "xp_reward": 50,
+      "gold_reward": [10, 40],
+      "loot_table": ["shop_torch"],
       "tags": ["undead", "barovia", "strahd_zombie"],
-      "notes": "MVP-статы; полноценный блок «зомби Страда» — позже"
+      "notes": "MVP-статы; gold_reward в медных (мм). Полноценный блок «зомби Страда» — позже"
     },
-
     {
       "id": "barovian_scout",
       "name": "Баровийский страж",
@@ -36,6 +41,9 @@
       "attack_bonus": 3,
       "damage": "1d6+1",
       "xp": 25,
+      "xp_reward": 25,
+      "gold_reward": [50, 150],
+      "loot_table": ["shop_rations"],
       "tags": ["humanoid", "village"]
     },
     {
@@ -48,8 +56,56 @@
       "attack_bonus": 4,
       "damage": "1d6+2",
       "xp": 50,
+      "xp_reward": 50,
+      "gold_reward": [10, 60],
+      "loot_table": [],
       "tags": ["legacy_placeholder"],
       "notes": "Оставлен для тестов; в Баровии не основной враг."
+    },
+    {
+      "id": "animated_armor",
+      "name": "Оживший доспех",
+      "level": 1,
+      "hp": 18,
+      "ac": 16,
+      "abilities": { "str": 14, "dex": 8, "con": 13, "int": 1, "wis": 3, "cha": 1 },
+      "attack_bonus": 4,
+      "damage": "1d8+2",
+      "xp": 100,
+      "xp_reward": 100,
+      "gold_reward": 0,
+      "loot_table": [],
+      "tags": ["construct", "death_house"]
+    },
+    {
+      "id": "animated_broom",
+      "name": "Ожившая метла",
+      "level": 1,
+      "hp": 8,
+      "ac": 12,
+      "abilities": { "str": 8, "dex": 14, "con": 10, "int": 1, "wis": 3, "cha": 1 },
+      "attack_bonus": 3,
+      "damage": "1d4+1",
+      "xp": 25,
+      "xp_reward": 25,
+      "gold_reward": 0,
+      "loot_table": [],
+      "tags": ["construct", "death_house"]
+    },
+    {
+      "id": "shadow",
+      "name": "Тень",
+      "level": 1,
+      "hp": 16,
+      "ac": 12,
+      "abilities": { "str": 6, "dex": 14, "con": 13, "int": 6, "wis": 10, "cha": 8 },
+      "attack_bonus": 4,
+      "damage": "2d6+1",
+      "xp": 100,
+      "xp_reward": 100,
+      "gold_reward": 0,
+      "loot_table": ["potion_healing"],
+      "tags": ["undead", "death_house"]
     }
   ]
 }

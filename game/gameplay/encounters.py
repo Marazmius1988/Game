@@ -7,13 +7,8 @@ from typing import TYPE_CHECKING
 
 from combat_engine.engine import CombatEngine
 from combat_engine.grid import BattleGrid
-from combat_engine.loader import (
-    ENEMY_TEAM,
-    PLAYER_TEAM,
-    ContentLibrary,
-    grid_from_map,
-)
-from combat_engine.models import Ability, Action, ActionType, DamageType, Entity, Stats
+from combat_engine.loader import ContentLibrary
+from combat_engine.models import Entity
 
 if TYPE_CHECKING:
     from game.characters.stats import CharacterSheet
@@ -171,70 +166,22 @@ def assault_encounter_for_npc(npc_id: str) -> EncounterSpec | None:
     return ENCOUNTERS.get(eid) if eid else None
 
 
-def _class_action_ids(class_id: str) -> list[str]:
-    if class_id == "warrior":
-        return ["longsword", "shield_bash"]
-    if class_id == "rogue":
-        return ["shortbow", "dagger"]
-    if class_id == "mage":
-        return ["arcane_bolt", "dagger"]
-    return ["longsword", "fist"]
+def hero_entity_from_sheet(
+    sheet: "CharacterSheet",
+    library: ContentLibrary,
+    position: tuple[int, int],
+    *,
+    party: "PartyState | None" = None,
+) -> Entity:
+    """Build a combat Entity from the adventure CharacterSheet (delegates to combat_bridge)."""
+    from game.gameplay.combat_bridge import entity_from_sheet
+    from game.gameplay.party import PartyState as PS
 
-
-def hero_entity_from_sheet(sheet: "CharacterSheet", library: ContentLibrary, position: tuple[int, int]) -> Entity:
-    """Build a combat Entity from the adventure CharacterSheet (solo MVP)."""
-    actions: list[Action] = []
-    for aid in _class_action_ids(sheet.class_id):
-        if aid not in library.actions:
-            continue
-        src = library.actions[aid]
-        actions.append(
-            Action(
-                name=src.name,
-                action_type=src.action_type,
-                ability=src.ability,
-                attack_bonus_extra=src.attack_bonus_extra,
-                uses_proficiency=src.uses_proficiency,
-                damage_formula=src.damage_formula,
-                damage_type=src.damage_type,
-                cooldown_turns=src.cooldown_turns,
-                apply_condition=src.apply_condition,
-                condition_duration_turns=src.condition_duration_turns,
-                is_attack=src.is_attack,
-                range_cells=src.range_cells,
-                description=src.description,
-            )
-        )
-    if not actions:
-        actions = [
-            Action(
-                name="Удар",
-                action_type=ActionType.ACTION,
-                ability=Ability.STR,
-                damage_formula="1d6+1",
-                damage_type=DamageType.BLUDGEONING,
-                range_cells=1,
-            )
-        ]
-    ab = sheet.abilities
-    return Entity(
-        name=sheet.name or "Герой",
-        team=PLAYER_TEAM,
-        max_hp=int(sheet.max_hp),
-        hp=max(1, int(sheet.hp)),
-        ac=int(sheet.armor_class),
-        stats=Stats(
-            strength=ab.str,
-            dexterity=ab.dex,
-            constitution=ab.con,
-            intelligence=ab.int,
-            wisdom=ab.wis,
-            charisma=ab.cha,
-        ),
-        speed_cells=6,
+    return entity_from_sheet(
+        sheet,
+        party=party or PS(),
         position=position,
-        proficiency_bonus=2,
-        actions=actions,
+        library=library,
     )
 
 
@@ -242,31 +189,27 @@ def build_story_combat(
     spec: EncounterSpec,
     sheet: "CharacterSheet",
     *,
+    party: "PartyState | None" = None,
     rng_seed: int | None = 42,
     library: ContentLibrary | None = None,
 ) -> tuple[CombatEngine, BattleGrid, list[Entity]]:
-    lib = library or ContentLibrary()
-    if spec.map_id not in lib.maps:
-        raise KeyError(f"Unknown combat map: {spec.map_id}")
-    map_data = lib.maps[spec.map_id]
-    grid = grid_from_map(map_data)
-    hero_spawns = [tuple(p) for p in map_data["hero_spawns"]]
-    enemy_spawns = [tuple(p) for p in map_data["enemy_spawns"]]
-    hero = hero_entity_from_sheet(sheet, lib, hero_spawns[0])
-    entities: list[Entity] = [hero]
-    for i, mid in enumerate(spec.monster_ids):
-        pos = enemy_spawns[min(i, len(enemy_spawns) - 1)]
-        base_name = str(lib.templates[mid]["name"])
-        name = base_name if i == 0 else f"{base_name} {i + 1}"
-        entities.append(
-            lib.create_entity_from_template(mid, name, ENEMY_TEAM, pos)
-        )
-    engine = CombatEngine(entities, grid=grid, rng_seed=rng_seed)
+    """Build fight; prefers live PartyState via combat_bridge."""
+    from game.gameplay.combat_bridge import build_campaign_combat
+    from game.gameplay.party import PartyState as PS
+
+    engine, grid, entities, _mids = build_campaign_combat(
+        spec,
+        party or PS(),
+        sheet,
+        rng_seed=rng_seed,
+        library=library,
+    )
     return engine, grid, entities
 
 
 def sync_sheet_after_combat(sheet: "CharacterSheet", hero: Entity, *, won: bool) -> None:
+    """Legacy HP-only sync (prefer apply_battle_result)."""
     if won:
         sheet.hp = max(1, min(sheet.max_hp, int(hero.hp or 1)))
     else:
-        sheet.hp = max(1, int(hero.hp or 1))  # survive with 1 HP after defeat (MVP)
+        sheet.hp = max(1, int(hero.hp or 1))

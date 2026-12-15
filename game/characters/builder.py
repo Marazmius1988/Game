@@ -57,4 +57,5 @@ def build_from_defs(
         attack_ability=klass.attack_ability,
         hit_die=klass.hit_die,
         color=race.color,
+        equipped_weapon_id=str(klass.starting_weapon_id or "shortsword"),
     )

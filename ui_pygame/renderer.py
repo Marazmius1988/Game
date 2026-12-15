@@ -9,21 +9,31 @@ import pygame
 from combat_engine.engine import CombatEngine
 from combat_engine.grid import BattleGrid, Pos
 from combat_engine.loader import ENEMY_TEAM, PLAYER_TEAM
-from combat_engine.models import ActionType, Entity
+from combat_engine.models import ActionType, Condition, Entity
+from ui_pygame.initiative_bar import InitiativeBar, draw_tooltip
 
 if TYPE_CHECKING:
     from ui_pygame.vfx import VFXManager
 
 
-# Layout ~1280×720
+# Layout ~1280×720 — initiative strip on top; 10×10 grid must clear HUD_Y
 WINDOW_W = 1280
 WINDOW_H = 720
-CELL = 56
-GRID_ORIGIN = (36, 28)
+CELL = 52
+GRID_ORIGIN = (36, 80)
 LOG_X = 980
 LOG_W = 280
+LOG_Y = 80
 HUD_Y = 600
 HUD_H = 110
+
+CONDITION_BADGES: dict[Condition, tuple[str, tuple[int, int, int]]] = {
+    Condition.POISONED: ("P", (80, 180, 70)),
+    Condition.PRONE: ("↓", (180, 140, 70)),
+    Condition.STUNNED: ("S", (160, 90, 200)),
+    Condition.INCAPACITATED: ("X", (140, 140, 150)),
+    Condition.UNCONSCIOUS: ("KO", (255, 190, 70)),
+}
 
 COLOR_BG = (18, 16, 22)
 COLOR_GRID = (42, 40, 48)
@@ -52,6 +62,8 @@ class CombatRenderer:
         self.font_sm = pygame.font.SysFont("consolas", 13)
         self.font_lg = pygame.font.SysFont("consolas", 28)
         self.font_title = pygame.font.SysFont("consolas", 22)
+        self.font_badge = pygame.font.SysFont("consolas", 10, bold=True)
+        self.initiative_bar = InitiativeBar()
 
     def cell_rect(self, pos: Pos, *, shake: tuple[int, int] = (0, 0)) -> pygame.Rect:
         x, y = pos
@@ -86,9 +98,13 @@ class CombatRenderer:
         action_rects: list[pygame.Rect],
         new_party_rect: pygame.Rect | None = None,
         vfx: VFXManager | None = None,
+        aoe_preview: set[Pos] | None = None,
+        hover_entity_id: str | None = None,
+        mouse_pos: tuple[int, int] | None = None,
     ) -> None:
         surface.fill(COLOR_BG)
         shake = vfx.shake_offset() if vfx is not None else (0, 0)
+        self.initiative_bar.draw(surface, engine, hover_entity_id=hover_entity_id)
         self._draw_grid(
             surface,
             grid,
@@ -100,6 +116,8 @@ class CombatRenderer:
             aim_enemy,
             shake=shake,
             vfx=vfx,
+            aoe_preview=aoe_preview or set(),
+            highlight_entity_id=hover_entity_id,
         )
         if vfx is not None:
             vfx.draw(surface, shake=shake)
@@ -111,6 +129,15 @@ class CombatRenderer:
             end_turn_rect,
             action_rects,
         )
+        if hover_entity_id and mouse_pos is not None:
+            ent = next((e for e in entities if e.id == hover_entity_id), None)
+            if ent is not None:
+                draw_tooltip(
+                    surface,
+                    ent,
+                    font=self.font_sm,
+                    anchor=(mouse_pos[0] + 14, mouse_pos[1] + 18),
+                )
         if engine.is_finished:
             self._draw_end_banner(surface, engine, new_party_rect)
 
@@ -127,6 +154,8 @@ class CombatRenderer:
         *,
         shake: tuple[int, int],
         vfx: VFXManager | None,
+        aoe_preview: set[Pos] | None = None,
+        highlight_entity_id: str | None = None,
     ) -> None:
         ox, oy = shake
         board = pygame.Rect(
@@ -152,6 +181,15 @@ class CombatRenderer:
             r = self.cell_rect(pos, shake=shake).inflate(-4, -4)
             surface.blit(reach_surf, r.topleft)
 
+        aoe_cells = aoe_preview or set()
+        if aoe_cells:
+            aoe_surf = pygame.Surface((CELL - 2, CELL - 2), pygame.SRCALPHA)
+            aoe_surf.fill((255, 120, 40, 70))
+            for pos in aoe_cells:
+                r = self.cell_rect(pos, shake=shake).inflate(-2, -2)
+                surface.blit(aoe_surf, r.topleft)
+                pygame.draw.rect(surface, (255, 140, 50), r, 2)
+
         for i, pos in enumerate(path_preview):
             if i == 0:
                 continue
@@ -167,6 +205,13 @@ class CombatRenderer:
         if hover is not None and hover not in grid.obstacles:
             pygame.draw.rect(surface, (200, 200, 220), self.cell_rect(hover, shake=shake), 2)
 
+        from game.gfx.character_sprites import (
+            blit_character,
+            get_sprite,
+            get_sprite_for_character,
+        )
+        from game.gameplay.characters_catalog import resolve_visual_id
+
         actor = engine.current_actor
         for ent in entities:
             if not ent.is_alive:
@@ -179,28 +224,103 @@ class CombatRenderer:
 
             color = COLOR_HERO if ent.team == PLAYER_TEAM else COLOR_ENEMY
             radius = CELL // 2 - 8
-            pygame.draw.circle(surface, color, center, radius)
-            letter = self.font_title.render(ent.name[:1].upper(), True, COLOR_TEXT)
-            surface.blit(letter, letter.get_rect(center=(center[0], center[1] - 4)))
+            feet = (center[0], center[1] + radius - 2)
+            vid = resolve_visual_id(
+                entity_name=ent.name,
+                visual_id=getattr(ent, "visual_id", "") or "",
+            )
+            drawn = False
+            if vid:
+                drawn = blit_character(
+                    surface, vid, feet, scale=2, facing_right=True, anchor="midbottom"
+                )
+            if not drawn:
+                spr = get_sprite_for_character(vid, scale=2) if vid else None
+                if spr is None and ent.team == PLAYER_TEAM:
+                    spr = get_sprite("human", "warrior", 2, features=("sword", "shield"))
+                if spr is not None:
+                    frame = spr.frame(facing_right=True, moving=False, phase=0.0)
+                    surface.blit(frame, frame.get_rect(midbottom=feet))
+                    drawn = True
+            if not drawn:
+                pygame.draw.circle(surface, color, center, radius)
+                letter = self.font_title.render(ent.name[:1].upper(), True, COLOR_TEXT)
+                surface.blit(letter, letter.get_rect(center=(center[0], center[1] - 4)))
 
             bar = pygame.Rect(center[0] - radius + 2, center[1] + radius - 6, radius * 2 - 4, 6)
             pygame.draw.rect(surface, COLOR_HP_BG, bar)
             ratio = max(0.0, min(1.0, (ent.hp or 0) / max(1, ent.max_hp)))
             fill = pygame.Rect(bar.x, bar.y, int(bar.width * ratio), bar.height)
             pygame.draw.rect(surface, COLOR_HP, fill)
+            self._draw_condition_badges(surface, ent, bar)
+
+            # Unconscious / death-save overlay
+            if ent.has_condition(Condition.UNCONSCIOUS) and not ent.is_permanently_dead:
+                shade = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+                shade.fill((10, 10, 14, 120))
+                surface.blit(shade, (center[0] - radius, center[1] - radius))
+                ko = self.font_sm.render("KO", True, (255, 200, 80))
+                surface.blit(ko, ko.get_rect(center=(center[0], center[1] - 6)))
+                # Death save pips: green successes / red failures
+                pip_y = center[1] + radius + 4
+                for i in range(3):
+                    px = center[0] - 14 + i * 10
+                    col = (60, 180, 90) if i < ent.death_save_successes else (40, 50, 45)
+                    pygame.draw.circle(surface, col, (px, pip_y), 3)
+                for i in range(3):
+                    px = center[0] - 14 + i * 10
+                    col = (200, 60, 60) if i < ent.death_save_failures else (50, 35, 35)
+                    pygame.draw.circle(surface, col, (px, pip_y + 8), 3)
+                if ent.is_stabilized:
+                    stab = self.font_sm.render("STAB", True, (140, 200, 255))
+                    surface.blit(stab, stab.get_rect(midtop=(center[0], pip_y + 12)))
 
             if actor is not None and ent.id == actor.id:
                 frame = pygame.Rect(center[0] - radius - 4, center[1] - radius - 4, (radius + 4) * 2, (radius + 4) * 2)
                 pygame.draw.rect(surface, COLOR_ACTIVE, frame, 3)
 
+            # Hover sync from initiative strip
+            if highlight_entity_id and ent.id == highlight_entity_id:
+                pulse = 3 + int((pygame.time.get_ticks() // 180) % 3)
+                pygame.draw.circle(
+                    surface, (140, 220, 255), center, radius + 6 + pulse, 2
+                )
+                pygame.draw.circle(
+                    surface, (230, 245, 255), center, radius + 2, 1
+                )
+
+    def _draw_condition_badges(
+        self, surface: pygame.Surface, ent: Entity, hp_bar: pygame.Rect
+    ) -> None:
+        """Compact coloured markers for active conditions near the unit HP bar."""
+        seen: set[Condition] = set()
+        x = hp_bar.right + 2
+        y = hp_bar.y - 2
+        for timed in ent.conditions:
+            cond = timed.condition
+            if cond in seen:
+                continue
+            seen.add(cond)
+            meta = CONDITION_BADGES.get(cond)
+            if meta is None:
+                continue
+            label, color = meta
+            # UNCONSCIOUS already has a large KO overlay; keep a tiny badge too
+            chip = self.font_badge.render(label, True, (12, 12, 16))
+            pad_x, pad_y = 3, 1
+            box = pygame.Rect(x, y, chip.get_width() + pad_x * 2, chip.get_height() + pad_y * 2)
+            pygame.draw.rect(surface, color, box, border_radius=2)
+            surface.blit(chip, (box.x + pad_x, box.y + pad_y))
+            x = box.right + 2
+
     def _draw_log(self, surface: pygame.Surface, log_lines: Sequence[str]) -> None:
-        panel = pygame.Rect(LOG_X, 20, LOG_W, HUD_Y - 30)
+        panel = pygame.Rect(LOG_X, LOG_Y, LOG_W, HUD_Y - LOG_Y - 10)
         pygame.draw.rect(surface, COLOR_PANEL, panel)
         pygame.draw.rect(surface, COLOR_ACCENT, panel, 1)
         title = self.font_title.render("Лог боя", True, COLOR_ACCENT)
-        surface.blit(title, (LOG_X + 12, 28))
-        y = 60
-        for line in list(log_lines)[-18:]:
+        surface.blit(title, (LOG_X + 12, LOG_Y + 8))
+        y = LOG_Y + 40
+        for line in list(log_lines)[-16:]:
             text = line if len(line) < 36 else line[:33] + "…"
             surface.blit(self.font_sm.render(text, True, COLOR_TEXT), (LOG_X + 10, y))
             y += 18

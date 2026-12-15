@@ -166,6 +166,8 @@ def bake_interior(interior: "InteriorMap") -> pygame.Surface:
 
 
 def _draw_object(surf, obj: "InteriorObject", style, ts, font) -> None:
+    from game.gfx.character_sprites import blit_character
+
     px, py = obj.x * ts, obj.y * ts
     colors = {
         "npc": (90, 150, 200),
@@ -175,13 +177,23 @@ def _draw_object(surf, obj: "InteriorObject", style, ts, font) -> None:
         "portal": (120, 90, 160),
     }
     color = colors.get(obj.kind, (200, 200, 200))
-    if obj.kind == "npc":
-        pygame.draw.rect(surf, color, (px + 8, py + 6, 16, 22))
-        pygame.draw.circle(surf, (230, 200, 170), (px + 16, py + 8), 5)
-    elif obj.kind == "hazard":
-        pygame.draw.ellipse(surf, color, (px + 4, py + 8, 24, 20))
-        pygame.draw.circle(surf, (40, 40, 40), (px + 12, py + 14), 2)
-        pygame.draw.circle(surf, (40, 40, 40), (px + 20, py + 14), 2)
+    if obj.kind in {"npc", "hazard"}:
+        drawn = blit_character(
+            surf,
+            obj.id,
+            (px + ts // 2, py + ts - 2),
+            scale=2,
+            facing_right=True,
+            anchor="midbottom",
+        )
+        if not drawn:
+            if obj.kind == "hazard":
+                pygame.draw.ellipse(surf, color, (px + 4, py + 8, 24, 20))
+                pygame.draw.circle(surf, (40, 40, 40), (px + 12, py + 14), 2)
+                pygame.draw.circle(surf, (40, 40, 40), (px + 20, py + 14), 2)
+            else:
+                pygame.draw.rect(surf, color, (px + 8, py + 6, 16, 22))
+                pygame.draw.circle(surf, (230, 200, 170), (px + 16, py + 8), 5)
     elif obj.kind == "item":
         pygame.draw.rect(surf, color, (px + 8, py + 10, 16, 12))
         pygame.draw.rect(surf, (40, 30, 20), (px + 8, py + 10, 16, 12), 1)

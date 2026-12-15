@@ -4,7 +4,8 @@ Village of Barovia NPC dialogues (plot-aligned, original wording).
 Node fields:
   text, choices[{text, next, require_*, hide_if_*}], actions[]
 Actions: remember, set_flag, start_quest, set_quest_stage, complete_quest,
-         give_item, open_shop, end
+         give_item, open_shop, add_companion, remove_companion, end
+Visibility: hide_if_companion, hide_if_party_full, require_not_companion, …
 """
 
 from __future__ import annotations
@@ -25,8 +26,26 @@ DIALOGUES: dict[str, dict] = {
                     {"text": "Мы поможем.", "next": "accept", "hide_if_quest_active": "escort_ireena", "hide_if_quest_done": "escort_ireena"},
                     {"text": "Как продвигается дело?", "next": "status", "require_quest_active": "escort_ireena"},
                     {"text": "Мы похоронили Коляна.", "next": "after_burial", "require_flag": "kolyan_buried", "hide_if_remembered": "ismark_reward"},
+                    {
+                        "text": "Присоединяйся к отряду.",
+                        "next": "recruit",
+                        "require_flag": "ismark_ally",
+                        "hide_if_companion": "ismark",
+                        "hide_if_party_full": True,
+                    },
                     {"text": "До встречи.", "next": "END"},
                 ],
+            },
+            "recruit": {
+                "text": (
+                    "Исмарк поправляет ножны. «Хорошо. Меч и щит — мои. "
+                    "Пока Ирина в опасности, я иду с вами.»"
+                ),
+                "actions": [
+                    {"op": "add_companion", "companion": "ismark"},
+                    {"op": "set_flag", "flag": "ismark_in_party"},
+                ],
+                "choices": [{"text": "Добро пожаловать.", "next": "END"}],
             },
             "explain": {
                 "text": (
@@ -67,7 +86,15 @@ DIALOGUES: dict[str, dict] = {
                     {"op": "remember", "topic": "ismark_reward"},
                     {"op": "set_flag", "flag": "ismark_rewarded"},
                 ],
-                "choices": [{"text": "Благодарим.", "next": "END"}],
+                "choices": [
+                    {
+                        "text": "Тогда иди с нами сейчас.",
+                        "next": "recruit",
+                        "hide_if_companion": "ismark",
+                        "hide_if_party_full": True,
+                    },
+                    {"text": "Благодарим.", "next": "END"},
+                ],
             },
         },
     },
@@ -279,8 +306,26 @@ DIALOGUES: dict[str, dict] = {
                         "require_flag": "kolyan_buried",
                         "hide_if_remembered": "ireena_after_burial",
                     },
+                    {
+                        "text": "Идите с нами — в отряд.",
+                        "next": "recruit",
+                        "require_flag": "ireena_ready",
+                        "hide_if_companion": "ireena",
+                        "hide_if_party_full": True,
+                    },
                     {"text": "Прощайте.", "next": "END"},
                 ],
+            },
+            "recruit": {
+                "text": (
+                    "Ирина кивает коротко. «Рапира у меня всегда при себе. "
+                    "Ведите — но не смейте предавать.»"
+                ),
+                "actions": [
+                    {"op": "add_companion", "companion": "ireena"},
+                    {"op": "set_flag", "flag": "ireena_in_party"},
+                ],
+                "choices": [{"text": "Держитесь рядом.", "next": "END"}],
             },
             "trust": {
                 "text": (
@@ -347,7 +392,15 @@ DIALOGUES: dict[str, dict] = {
                     {"op": "remember", "topic": "ireena_after_burial"},
                     {"op": "set_flag", "flag": "ireena_ready"},
                 ],
-                "choices": [{"text": "Мы защитим вас.", "next": "END"}],
+                "choices": [
+                    {
+                        "text": "Тогда идите с нами в отряд.",
+                        "next": "recruit",
+                        "hide_if_companion": "ireena",
+                        "hide_if_party_full": True,
+                    },
+                    {"text": "Мы защитим вас.", "next": "END"},
+                ],
             },
         },
     },

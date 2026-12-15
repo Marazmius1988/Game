@@ -63,6 +63,8 @@ def _party_to_dict(party: PartyState) -> dict[str, Any]:
             "seen_beats": sorted(party.narrator.seen_beats),
             "line": party.narrator.line,
         },
+        "xp": int(party.xp),
+        "companions": [_sheet_to_dict(c) for c in party.companions],
     }
 
 
@@ -81,6 +83,7 @@ def _party_from_dict(data: dict[str, Any]) -> PartyState:
         seen_beats=set(narr_raw.get("seen_beats") or []),
         line=str(narr_raw.get("line") or ""),
     )
+    companions = [_sheet_from_dict(c) for c in (data.get("companions") or [])]
     return PartyState(
         inventory=inv,
         quests=quests,
@@ -88,6 +91,8 @@ def _party_from_dict(data: dict[str, Any]) -> PartyState:
         flags=dict(data.get("flags") or {}),
         shop_stock={s: dict(st) for s, st in (data.get("shop_stock") or {}).items()},
         narrator=narr,
+        xp=int(data.get("xp", 0)),
+        companions=companions,
     )
 
 
@@ -107,6 +112,9 @@ def _sheet_to_dict(sheet: CharacterSheet) -> dict[str, Any]:
         "hit_die": sheet.hit_die,
         "speed_tiles": sheet.speed_tiles,
         "color": list(sheet.color),
+        "equipped_weapon_id": sheet.equipped_weapon_id,
+        "companion_id": sheet.companion_id,
+        "combat_action_ids": list(sheet.combat_action_ids),
     }
 
 
@@ -127,8 +135,10 @@ def _sheet_from_dict(data: dict[str, Any]) -> CharacterSheet:
         hit_die=int(data.get("hit_die", 8)),
         speed_tiles=float(data.get("speed_tiles", 1.0)),
         color=tuple(data.get("color") or (90, 180, 255)),  # type: ignore[arg-type]
+        equipped_weapon_id=str(data.get("equipped_weapon_id", "")),
+        companion_id=str(data.get("companion_id", "")),
+        combat_action_ids=[str(a) for a in (data.get("combat_action_ids") or [])],
     )
-
 
 def save_game(
     slot: int,

@@ -14,6 +14,7 @@ from game.gameplay.dialogue import dialogue_id_for_npc
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gameplay.party import PartyState
 from game.gfx.fonts import get_font
+from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import has_interior
 from game.world.map import Building, MapNpc, TileMap
@@ -243,6 +244,7 @@ class WorldScene(Scene):
         )
         surface.blit(self._sheet_line, (12, 34))
         surface.blit(self._hint, (12, 56))
+        draw_party_roster(surface, self.party, self.player.sheet)
         surface.blit(
             self._label(self._poi_cache, self.party.inventory.summary_line(), (180, 180, 160)),
             (12, surface.get_height() - 118),

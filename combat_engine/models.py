@@ -24,6 +24,7 @@ class Condition(Enum):
     STUNNED = "stunned"  # skip turn (incapacitated stand-in)
     PRONE = "prone"  # disadvantage on attacks; melee vs prone has advantage (simplified)
     INCAPACITATED = "incapacitated"  # cannot take actions
+    UNCONSCIOUS = "unconscious"  # 0 HP death saves (heroes); cannot act
 
 
 class ActionType(Enum):
@@ -41,6 +42,7 @@ class DamageType(Enum):
     NECROTIC = "necrotic"
     PSYCHIC = "psychic"
     FORCE = "force"
+    THUNDER = "thunder"
     NONE = "none"
 
 
@@ -129,12 +131,33 @@ class Action:
     range_cells: int = 1
     """Reach/range in grid cells (1 = melee 5 ft, 6 = 30 ft, etc.)."""
     description: str = ""
+    save_ability: Ability | None = None
+    """If set, targets make a saving throw instead of (or after) attack resolution for AOE."""
+    save_dc: int | None = None
+    """Fixed DC; if None and save_ability set, use 8 + proficiency + caster ability mod."""
+    half_damage_on_save: bool = True
+    aoe_radius: int = 0
+    """Chebyshev radius around target cell; 0 = single-target."""
+    tags: list[str] = field(default_factory=list)
+    """Flags: finesse, light, ranged, sneak_attack_weapon, second_wind, …"""
 
     def attack_bonus(self, entity: "Entity") -> int:
         bonus = entity.stats.mod_for(self.ability) + self.attack_bonus_extra
         if self.uses_proficiency:
             bonus += entity.proficiency_bonus
         return bonus
+
+    def resolve_save_dc(self, caster: "Entity") -> int:
+        if self.save_dc is not None:
+            return int(self.save_dc)
+        return 8 + caster.proficiency_bonus + caster.stats.mod_for(self.ability)
+
+    @property
+    def is_aoe(self) -> bool:
+        return self.aoe_radius > 0
+
+    def has_tag(self, tag: str) -> bool:
+        return tag in self.tags
 
 
 @dataclass
@@ -187,10 +210,25 @@ class Entity:
     actions: list[Action] = field(default_factory=list)
     conditions: list[TimedCondition] = field(default_factory=list)
     id: str = field(default_factory=lambda: str(uuid4()))
+    visual_id: str = ""
+    """Optional key into data/characters.json for combat sprites."""
+    level: int = 1
+    """Character level (sneak attack dice, second wind, etc.)."""
+    traits: list[str] = field(default_factory=list)
+    """Passive traits, e.g. sneak_attack."""
+    uses_death_saves: bool = False
+    """If True, 0 HP → unconscious + death saves (heroes); monsters die at 0."""
+    death_save_successes: int = 0
+    death_save_failures: int = 0
+    is_stabilized: bool = False
+    is_permanently_dead: bool = False
     # Runtime
     initiative: int = 0
     resources: TurnResources = field(default_factory=TurnResources)
     action_cooldowns: dict[str, int] = field(default_factory=dict)
+
+    def has_trait(self, trait: str) -> bool:
+        return trait in self.traits
 
     def __post_init__(self) -> None:
         if self.hp is None:
@@ -206,6 +244,20 @@ class Entity:
 
     @property
     def is_alive(self) -> bool:
+        """Still in the encounter (includes unconscious heroes making death saves)."""
+        if self.is_permanently_dead:
+            return False
+        if (self.hp or 0) > 0:
+            return True
+        return self.uses_death_saves and self.has_condition(Condition.UNCONSCIOUS)
+
+    @property
+    def is_active_in_combat(self) -> bool:
+        """Can fight this turn: alive, conscious, HP > 0."""
+        if not self.is_alive or self.is_permanently_dead:
+            return False
+        if self.has_condition(Condition.UNCONSCIOUS):
+            return False
         return (self.hp or 0) > 0
 
     def has_condition(self, condition: Condition) -> bool:
@@ -214,15 +266,29 @@ class Entity:
     def add_condition(self, condition: Condition, duration_turns: int) -> None:
         for existing in self.conditions:
             if existing.condition is condition:
-                existing.remaining_turns = max(existing.remaining_turns, duration_turns)
+                if duration_turns < 0:
+                    existing.remaining_turns = -1
+                else:
+                    existing.remaining_turns = max(existing.remaining_turns, duration_turns)
                 return
         self.conditions.append(TimedCondition(condition, duration_turns))
 
+    def remove_condition(self, condition: Condition) -> bool:
+        before = len(self.conditions)
+        self.conditions = [c for c in self.conditions if c.condition is not condition]
+        return len(self.conditions) < before
+
     def tick_conditions_end_of_turn(self) -> list[Condition]:
-        """Decrement condition durations; return those that expired."""
+        """Decrement condition durations; return those that expired.
+
+        UNCONSCIOUS with remaining_turns < 0 never expires (cleared by heal / death).
+        """
         expired: list[Condition] = []
         kept: list[TimedCondition] = []
         for timed in self.conditions:
+            if timed.condition is Condition.UNCONSCIOUS and timed.remaining_turns < 0:
+                kept.append(timed)
+                continue
             timed.remaining_turns -= 1
             if timed.remaining_turns <= 0:
                 expired.append(timed.condition)
@@ -245,11 +311,18 @@ class Entity:
             self.action_cooldowns[action.name] = action.cooldown_turns
 
     def can_act(self) -> bool:
-        if not self.is_alive:
+        if not self.is_alive or self.is_permanently_dead:
+            return False
+        if self.has_condition(Condition.UNCONSCIOUS):
             return False
         if self.has_condition(Condition.STUNNED) or self.has_condition(Condition.INCAPACITATED):
             return False
-        return True
+        return (self.hp or 0) > 0
+
+    def reset_death_saves(self) -> None:
+        self.death_save_successes = 0
+        self.death_save_failures = 0
+        self.is_stabilized = False
 
     def attack_roll_mode_counts(self) -> tuple[int, int]:
         """Return (advantage_sources, disadvantage_sources) for attack rolls."""
@@ -259,18 +332,24 @@ class Entity:
             dis += 1
         if self.has_condition(Condition.PRONE):
             dis += 1
+        if self.has_condition(Condition.UNCONSCIOUS):
+            # Attacks against unconscious have advantage (attacker side handled in engine)
+            pass
         return adv, dis
 
     def apply_damage(self, amount: int) -> int:
-        """Apply damage; return actual HP lost."""
-        if amount <= 0 or not self.is_alive:
+        """Apply damage; return actual HP lost. Does not resolve death saves."""
+        if amount <= 0 or self.is_permanently_dead:
+            return 0
+        # Downed heroes stay at 0; caller adds death-save failures
+        if self.uses_death_saves and self.has_condition(Condition.UNCONSCIOUS) and (self.hp or 0) <= 0:
             return 0
         before = self.hp or 0
         self.hp = max(0, before - amount)
         return before - (self.hp or 0)
 
     def heal(self, amount: int) -> int:
-        if amount <= 0:
+        if amount <= 0 or self.is_permanently_dead:
             return 0
         before = self.hp or 0
         self.hp = min(self.max_hp, before + amount)
@@ -279,3 +358,7 @@ class Entity:
 
 def living(entities: Iterable[Entity]) -> list[Entity]:
     return [e for e in entities if e.is_alive]
+
+
+def active_combatants(entities: Iterable[Entity]) -> list[Entity]:
+    return [e for e in entities if e.is_active_in_combat]

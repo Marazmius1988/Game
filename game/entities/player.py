@@ -11,7 +11,11 @@ from game.gfx.race_models import RaceModel, get_race_model
 class Player(Entity):
     def __init__(self, x: float, y: float, sheet: CharacterSheet | None = None) -> None:
         self.sheet = sheet or CharacterSheet(name="Hero")
-        self.model: RaceModel = get_race_model(self.sheet.race_id or "human", scale=3)
+        self.model: RaceModel = get_race_model(
+            self.sheet.race_id or "human",
+            scale=3,
+            class_id=self.sheet.class_id or "warrior",
+        )
         # Collision footprint smaller than visual; gnome is shorter visually
         footprint = 18 if self.sheet.race_id == "gnome" else 22
         super().__init__(x, y, w=footprint, h=footprint, color=self.sheet.color)

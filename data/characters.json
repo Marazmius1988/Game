@@ -1,0 +1,294 @@
+{
+  "characters": {
+    "ismark": {
+      "name": "Исмарк Младший",
+      "race_id": "human",
+      "class_id": "warrior",
+      "role": "companion",
+      "level": 1,
+      "max_hp": 22,
+      "hp": 22,
+      "armor_class": 17,
+      "attack_ability": "str",
+      "abilities": { "str": 16, "dex": 12, "con": 14, "int": 10, "wis": 11, "cha": 12 },
+      "equipped_weapon_id": "shortsword",
+      "combat_actions": ["longsword", "shield_bash"],
+      "appearance": {
+        "skin": [210, 170, 130],
+        "hair": [45, 35, 30],
+        "outfit": [55, 70, 110],
+        "features": ["sword", "shield", "cloak"]
+      },
+      "blurb": "Сын бургомистра: воин-защитник с мечом и щитом."
+    },
+    "ireena": {
+      "name": "Ирина Коляна",
+      "race_id": "human",
+      "class_id": "noble",
+      "role": "companion",
+      "level": 1,
+      "max_hp": 16,
+      "hp": 16,
+      "armor_class": 14,
+      "attack_ability": "dex",
+      "abilities": { "str": 10, "dex": 16, "con": 12, "int": 12, "wis": 14, "cha": 16 },
+      "equipped_weapon_id": "rapier",
+      "combat_actions": ["rapier"],
+      "appearance": {
+        "skin": [225, 190, 165],
+        "hair": [210, 190, 160],
+        "outfit": [120, 50, 70],
+        "features": ["rapier", "dress", "bite_marks"]
+      },
+      "blurb": "Дворянка с рапирой; дважды укушена Страдом."
+    },
+    "arik": {
+      "name": "Арик Лоренск",
+      "race_id": "human",
+      "class_id": "bartender",
+      "role": "npc",
+      "abilities": { "str": 10, "dex": 10, "con": 12, "int": 9, "wis": 8, "cha": 8 },
+      "appearance": {
+        "skin": [190, 160, 130],
+        "hair": [70, 60, 50],
+        "outfit": [90, 70, 55],
+        "features": ["apron", "mug"]
+      },
+      "blurb": "Трактирщик безжизненный: кружки и вино."
+    },
+    "bildrath_npc": {
+      "name": "Бильдрат Кантемир",
+      "race_id": "human",
+      "class_id": "merchant",
+      "role": "npc",
+      "abilities": { "str": 10, "dex": 11, "con": 12, "int": 13, "wis": 12, "cha": 14 },
+      "appearance": {
+        "skin": [200, 165, 130],
+        "hair": [90, 70, 40],
+        "outfit": [100, 80, 40],
+        "features": ["apron", "coin_pouch", "hat"]
+      },
+      "blurb": "Хозяин лавки; цены ×10."
+    },
+    "parriwimple": {
+      "name": "Парривимпл",
+      "race_id": "human",
+      "class_id": "strongman",
+      "role": "npc",
+      "abilities": { "str": 18, "dex": 10, "con": 16, "int": 8, "wis": 9, "cha": 10 },
+      "appearance": {
+        "skin": [215, 175, 140],
+        "hair": [50, 40, 35],
+        "outfit": [70, 70, 80],
+        "features": ["muscle", "club"]
+      },
+      "blurb": "Племянник Бильдрата; силач склада."
+    },
+    "vistani_1": {
+      "name": "Аленка",
+      "race_id": "vistani",
+      "class_id": "commoner",
+      "role": "npc",
+      "abilities": { "str": 10, "dex": 13, "con": 11, "int": 11, "wis": 12, "cha": 14 },
+      "appearance": {
+        "skin": [185, 140, 110],
+        "hair": [30, 20, 25],
+        "outfit": [140, 50, 70],
+        "features": ["scarf", "earrings"]
+      },
+      "blurb": "Вистани-хозяйка таверны."
+    },
+    "vistani_2": {
+      "name": "Мирабель",
+      "race_id": "vistani",
+      "class_id": "commoner",
+      "role": "npc",
+      "abilities": { "str": 9, "dex": 12, "con": 11, "int": 12, "wis": 13, "cha": 15 },
+      "appearance": {
+        "skin": [175, 130, 100],
+        "hair": [40, 25, 20],
+        "outfit": [90, 40, 100],
+        "features": ["scarf", "earrings", "cards"]
+      },
+      "blurb": "Вистани у входа; знает про Мадам Еву."
+    },
+    "vistani_3": {
+      "name": "Сорвия",
+      "race_id": "vistani",
+      "class_id": "commoner",
+      "role": "npc",
+      "abilities": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 11, "cha": 13 },
+      "appearance": {
+        "skin": [190, 145, 115],
+        "hair": [25, 18, 20],
+        "outfit": [60, 80, 50],
+        "features": ["scarf", "dagger"]
+      },
+      "blurb": "Вистани; холодна к чужакам."
+    },
+    "mad_mary_npc": {
+      "name": "Безумная Мэри",
+      "race_id": "human",
+      "class_id": "commoner",
+      "role": "npc",
+      "abilities": { "str": 9, "dex": 10, "con": 10, "int": 10, "wis": 8, "cha": 9 },
+      "appearance": {
+        "skin": [200, 175, 155],
+        "hair": [160, 150, 140],
+        "outfit": [80, 70, 90],
+        "features": ["torn_dress", "doll"]
+      },
+      "blurb": "Мать Гертруды; сломанная кукла в руках."
+    },
+    "donavich": {
+      "name": "Донавич",
+      "race_id": "human",
+      "class_id": "cleric",
+      "role": "npc",
+      "abilities": { "str": 11, "dex": 10, "con": 12, "int": 12, "wis": 16, "cha": 13 },
+      "appearance": {
+        "skin": [205, 170, 140],
+        "hair": [100, 95, 90],
+        "outfit": [200, 190, 170],
+        "features": ["holy_symbol", "robe", "bald"]
+      },
+      "blurb": "Священник Утреннего Владыки; ключ к Дору."
+    },
+    "nursemaid": {
+      "name": "Призрак няни",
+      "race_id": "spirit",
+      "class_id": "commoner",
+      "role": "npc",
+      "abilities": { "str": 6, "dex": 12, "con": 10, "int": 10, "wis": 12, "cha": 14 },
+      "appearance": {
+        "skin": [180, 200, 210],
+        "hair": [200, 210, 220],
+        "outfit": [160, 180, 190],
+        "features": ["ghost", "apron"]
+      },
+      "blurb": "Дух у колыбели Вальтера."
+    },
+    "rose": {
+      "name": "Роза",
+      "race_id": "spirit",
+      "class_id": "child",
+      "role": "npc",
+      "abilities": { "str": 6, "dex": 12, "con": 8, "int": 10, "wis": 11, "cha": 12 },
+      "appearance": {
+        "skin": [210, 200, 195],
+        "hair": [180, 140, 80],
+        "outfit": [140, 90, 110],
+        "features": ["child", "ghost", "ribbon"]
+      },
+      "blurb": "Девочка на тропе у Дома смерти — уже не совсем живая."
+    },
+    "thorn": {
+      "name": "Торн",
+      "race_id": "spirit",
+      "class_id": "child",
+      "role": "npc",
+      "abilities": { "str": 7, "dex": 11, "con": 8, "int": 9, "wis": 10, "cha": 10 },
+      "appearance": {
+        "skin": [200, 195, 190],
+        "hair": [50, 40, 35],
+        "outfit": [70, 75, 90],
+        "features": ["child", "ghost"]
+      },
+      "blurb": "Мальчик рядом с Розой."
+    },
+    "wolf": {
+      "name": "Волк",
+      "race_id": "beast",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [90, 80, 70],
+        "hair": [60, 50, 45],
+        "outfit": [90, 80, 70],
+        "features": ["quadruped", "fangs"]
+      },
+      "blurb": "Серый волк Баровии."
+    },
+    "zombie": {
+      "name": "Зомби",
+      "race_id": "undead",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [110, 130, 100],
+        "hair": [50, 55, 45],
+        "outfit": [70, 60, 50],
+        "features": ["shambling", "rot"]
+      },
+      "blurb": "Нежить, поднятая волей Страда."
+    },
+    "barovian_scout": {
+      "name": "Баровийский страж",
+      "race_id": "human",
+      "class_id": "warrior",
+      "role": "enemy",
+      "appearance": {
+        "skin": [195, 160, 125],
+        "hair": [40, 35, 30],
+        "outfit": [80, 85, 70],
+        "features": ["spear", "hood"]
+      },
+      "blurb": "Местный страж на окраине."
+    },
+    "goblin": {
+      "name": "Гоблин",
+      "race_id": "goblinoid",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [90, 140, 70],
+        "hair": [40, 50, 30],
+        "outfit": [70, 60, 40],
+        "features": ["small", "scimitar", "ears"]
+      },
+      "blurb": "Мелкий разбойник (legacy)."
+    },
+    "animated_armor": {
+      "name": "Оживший доспех",
+      "race_id": "construct",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [140, 145, 155],
+        "hair": [100, 100, 110],
+        "outfit": [120, 125, 135],
+        "features": ["armor_shell", "empty_helm"]
+      },
+      "blurb": "Пустой доспех Дома смерти."
+    },
+    "animated_broom": {
+      "name": "Ожившая метла",
+      "race_id": "construct",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [140, 110, 70],
+        "hair": [160, 140, 90],
+        "outfit": [140, 110, 70],
+        "features": ["broom"]
+      },
+      "blurb": "Метла, которая бьёт сама."
+    },
+    "shadow": {
+      "name": "Тень",
+      "race_id": "undead",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [30, 30, 40],
+        "hair": [20, 20, 30],
+        "outfit": [25, 25, 35],
+        "features": ["shadow_form"]
+      },
+      "blurb": "Тень из подвала Дёрстов."
+    },
+    "armor_hazard": { "alias": "animated_armor" },
+    "broom_hazard": { "alias": "animated_broom" },
+    "shadow_hazard": { "alias": "shadow" }
+  }
+}
