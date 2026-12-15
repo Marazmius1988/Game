@@ -70,6 +70,8 @@ Linux/macOS: `source .venv/bin/activate` вместо `.\.venv\Scripts\activate`
 
 **Интерьеры:** размер тайла подгоняется под окно (`fit_interior_tile_size`) — комнаты не «маркой» в углу. HUD (название / подсказки / промпт) в одной панели с фоном, без наложений текста.
 
+**Графика (procedural pixel-art):** единая палитра и 1px-outline (`game/gfx/pixel_art.py`); герой дышит/ходит (`animator`); в бою — walk по path, attack/hurt; у очагов/факелов — тёплый свет (`atmosphere`); в диалоге и ПКМ-инспекторе — портрет 32×32. Бинарных PNG в git нет.
+
 ## Git workflow
 
 | Ветка | Назначение |
@@ -185,7 +187,7 @@ Game/
 
 ## Status (2026-12-16)
 
-**Сделано (ветка `dev-modern-pixelart` → PR в `main`)**
+**Сделано (актуальный `main` после merge `dev-modern-pixelart`)**
 
 *Кампания / мир*
 - Каркас pygame, расы/классы, кости, готический UI; Quick start (Windows).
@@ -272,7 +274,7 @@ Game/
 
 ## Next (suggested order)
 
-1. Плейтест `dev-modern-pixelart` / свежего `main` (анимации на карте, свет в таверне, портреты, бой: walk/attack/hurt).
+1. Плейтест свежего `main` (анимации на карте, свет в таверне, портреты, бой: walk/attack/hurt).
 2. Следующая локация по одной: лагерь Вистани / Мадам Ева → Валлаки… (без «всего модуля сразу»).
 3. ¾ cover / Ready / Shield; volume в меню; живые спрайты спутников на карте.
 
