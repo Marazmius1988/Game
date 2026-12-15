@@ -119,6 +119,7 @@ def test_embedded_flee_aborts_without_clear_flag(surface):
     scene = CombatScene(world, ENCOUNTERS["broom_hazard"], rng_seed=4)
     assert not world.party.flag("cleared_broom_hazard")
     assert not scene.ctrl.engine.is_finished
+    scene.ctrl.dismiss_briefing()
 
     # First Esc only arms flee
     esc = pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE})

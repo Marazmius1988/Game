@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import pygame
 
@@ -126,6 +126,10 @@ class CombatController:
         self.request_menu = False
         self.request_return = False
         self.fled = False
+        self.hover_action_index: int | None = None
+        self.briefing_title = ""
+        self.briefing_lines: list[str] = []
+        self.briefing_open = False
         if engine is not None and grid is not None and entities is not None:
             self._bind_engine(engine, grid, entities, start=True)
         else:
@@ -156,6 +160,7 @@ class CombatController:
         self.request_return = False
         self.fled = False
         self._flee_armed = False
+        self.hover_action_index = None
         self.vfx.clear()
         self.vfx.sync_entities(self.entities)
         self.inspector.clear()
@@ -163,6 +168,14 @@ class CombatController:
         if start and not self.engine._started:  # noqa: SLF001 — lifecycle gate
             self.engine.start()
         self._maybe_schedule_ai()
+
+    def set_briefing(self, title: str, lines: Sequence[str]) -> None:
+        self.briefing_title = title
+        self.briefing_lines = [str(x) for x in lines if str(x).strip()]
+        self.briefing_open = bool(self.briefing_lines)
+
+    def dismiss_briefing(self) -> None:
+        self.briefing_open = False
 
     def _rebuild(self) -> None:
         if self.embedded and hasattr(self, "engine"):
@@ -216,7 +229,18 @@ class CombatController:
             and actor.team == PLAYER_TEAM
             and not self._ai_busy
             and not self.vfx.is_busy
+            and not self.briefing_open
         )
+
+    def help_action(self) -> Action | None:
+        actor = self.engine.current_actor
+        if actor is None or not actor.actions:
+            return None
+        idx = self.selected_action_index
+        if self.hover_action_index is not None and 0 <= self.hover_action_index < len(actor.actions):
+            idx = self.hover_action_index
+        idx = max(0, min(idx, len(actor.actions) - 1))
+        return actor.actions[idx]
 
     def selected_action(self) -> Action | None:
         actor = self.engine.current_actor
@@ -350,6 +374,8 @@ class CombatController:
 
     def update(self, dt: float = 1 / 60) -> None:
         self.vfx.update(dt)
+        if self.briefing_open:
+            return
         if self._skip_busy:
             if self.vfx.is_busy:
                 return
@@ -493,6 +519,11 @@ class CombatController:
             return self._on_key(event.key)
         if event.type == pygame.MOUSEMOTION:
             self.mouse_pos = event.pos
+            self.hover_action_index = None
+            for i, rect in enumerate(self.action_rects):
+                if rect.collidepoint(*event.pos):
+                    self.hover_action_index = i
+                    break
             bar_hit = self.renderer.initiative_bar.hit_test(*event.pos)
             self.hover_entity_id = bar_hit
             if bar_hit is None:
@@ -503,14 +534,23 @@ class CombatController:
                 self.hover = ent.position if ent is not None and ent.is_alive else None
             return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.briefing_open:
+                self.dismiss_briefing()
+                return True
             self._on_click(event.pos)
             return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            if self.briefing_open:
+                return True
             self._on_right_click(event.pos)
             return True
         return True
 
     def _on_key(self, key: int) -> bool:
+        if self.briefing_open:
+            if key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE):
+                self.dismiss_briefing()
+            return True
         if key == pygame.K_ESCAPE:
             if self.inspector.open:
                 self.inspector.clear()
@@ -702,8 +742,12 @@ class CombatController:
             cursor_pos=self.mouse_pos,
             audio_muted=not self.audio.enabled,
             show_flee=self.embedded,
+            help_action=self.help_action(),
+            briefing_title=self.briefing_title if self.briefing_open else "",
+            briefing_lines=self.briefing_lines if self.briefing_open else None,
         )
-        self.inspector.draw(surface)
+        if not self.briefing_open:
+            self.inspector.draw(surface)
 
 
 def run_game(*, rng_seed: int = 42, tick: Callable[[], None] | None = None) -> None:

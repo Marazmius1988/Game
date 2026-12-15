@@ -128,10 +128,11 @@ class InteriorScene(Scene):
         if party.flag("cleared_house_wrath"):
             return None
         self._msg = (
-            "Дом не отпускает даром: гнев особняка! Победите, затем снова Esc — "
-            "на улицу к Розе («правда» → деревня)."
+            "Гнев Дома: оживший доспех и тень склепа — стражи особняка после ритуала. "
+            "Это сюжетный бой, не случайная встреча. После победы — Esc к Розе («правда»)."
         )
-        self._msg_timer = 5.0
+        self._msg_timer = 7.0
+        party.set_flag("house_wrath_seen")
         return self._start_combat("house_wrath")
 
     def _remove_floor_item(self, obj) -> None:

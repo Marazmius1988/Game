@@ -217,7 +217,7 @@
     "speed_cells": 4,
     "proficiency_bonus": 2,
     "actions": ["armor_slam"],
-    "description": "Пустой доспех Дома Дёрстов"
+    "description": "Пустой доспех из залов Дёрстов — дом двигает его как куклу"
   },
   "animated_broom": {
     "category": "monster",
@@ -239,7 +239,7 @@
   },
   "shadow": {
     "category": "monster",
-    "name": "Тень",
+    "name": "Тень склепа",
     "max_hp": 14,
     "ac": 12,
     "stats": {
@@ -253,7 +253,7 @@
     "speed_cells": 6,
     "proficiency_bonus": 2,
     "actions": ["shadow_touch"],
-    "description": "Тень из подвала Дома смерти"
+    "description": "Тень из подвала Дома смерти — отзвук культа и ритуала"
   },
   "barovian_scout": {
     "category": "monster",

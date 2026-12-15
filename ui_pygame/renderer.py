@@ -10,7 +10,8 @@ from combat_engine.engine import CombatEngine
 from combat_engine.grid import BattleGrid, Pos
 from combat_engine.hit_chance import HitEstimate
 from combat_engine.loader import ENEMY_TEAM, PLAYER_TEAM
-from combat_engine.models import ActionType, Condition, Entity
+from combat_engine.models import Action, ActionType, Condition, Entity
+from ui_pygame.action_help import format_action_help
 from ui_pygame.initiative_bar import InitiativeBar, draw_tooltip
 
 if TYPE_CHECKING:
@@ -55,6 +56,24 @@ COLOR_HP_BG = (40, 30, 30)
 COLOR_BTN = (50, 48, 62)
 COLOR_BTN_HOT = (90, 70, 40)
 COLOR_ACCENT = (160, 40, 48)
+
+
+def _wrap_text(text: str, width: int) -> list[str]:
+    """Wrap by character budget (monospace HUD)."""
+    text = (text or "").strip()
+    if not text:
+        return []
+    lines: list[str] = []
+    while text:
+        if len(text) <= width:
+            lines.append(text)
+            break
+        cut = text.rfind(" ", 0, width + 1)
+        if cut <= 0:
+            cut = width
+        lines.append(text[:cut].rstrip())
+        text = text[cut:].lstrip()
+    return lines
 
 
 class CombatRenderer:
@@ -108,6 +127,9 @@ class CombatRenderer:
         cursor_pos: tuple[int, int] | None = None,
         audio_muted: bool = False,
         show_flee: bool = False,
+        help_action: Action | None = None,
+        briefing_title: str = "",
+        briefing_lines: Sequence[str] | None = None,
     ) -> None:
         surface.fill(COLOR_BG)
         shake = vfx.shake_offset() if vfx is not None else (0, 0)
@@ -128,7 +150,7 @@ class CombatRenderer:
         )
         if vfx is not None:
             vfx.draw(surface, shake=shake)
-        self._draw_log(surface, log_lines)
+        self._draw_log(surface, log_lines, help_action=help_action)
         self._draw_hud(
             surface,
             engine,
@@ -138,7 +160,10 @@ class CombatRenderer:
             flee_rect=flee_rect,
             audio_muted=audio_muted,
             show_flee=show_flee,
+            help_action=help_action,
         )
+        if briefing_lines:
+            self._draw_briefing(surface, briefing_title, briefing_lines)
         if hover_entity_id and mouse_pos is not None:
             ent = next((e for e in entities if e.id == hover_entity_id), None)
             if ent is not None:
@@ -356,17 +381,76 @@ class CombatRenderer:
             surface.blit(chip, (box.x + pad_x, box.y + pad_y))
             x = box.right + 2
 
-    def _draw_log(self, surface: pygame.Surface, log_lines: Sequence[str]) -> None:
+    def _draw_log(
+        self,
+        surface: pygame.Surface,
+        log_lines: Sequence[str],
+        *,
+        help_action: Action | None = None,
+    ) -> None:
         panel = pygame.Rect(LOG_X, LOG_Y, LOG_W, HUD_Y - LOG_Y - 10)
         pygame.draw.rect(surface, COLOR_PANEL, panel)
         pygame.draw.rect(surface, COLOR_ACCENT, panel, 1)
         title = self.font_title.render("Лог боя", True, COLOR_ACCENT)
         surface.blit(title, (LOG_X + 12, LOG_Y + 8))
-        y = LOG_Y + 40
-        for line in list(log_lines)[-16:]:
+        y = LOG_Y + 36
+
+        if help_action is not None:
+            name, meta, desc = format_action_help(help_action)
+            surface.blit(self.font_sm.render("Умение", True, COLOR_ACCENT), (LOG_X + 10, y))
+            y += 18
+            surface.blit(
+                self.font_sm.render(name[:34], True, COLOR_ACTIVE),
+                (LOG_X + 10, y),
+            )
+            y += 17
+            for chunk in _wrap_text(meta, 34):
+                surface.blit(self.font_sm.render(chunk, True, COLOR_MUTED), (LOG_X + 10, y))
+                y += 15
+            for chunk in _wrap_text(desc, 34):
+                surface.blit(self.font_sm.render(chunk, True, COLOR_TEXT), (LOG_X + 10, y))
+                y += 15
+            y += 6
+            pygame.draw.line(
+                surface,
+                (60, 58, 70),
+                (LOG_X + 10, y),
+                (LOG_X + LOG_W - 12, y),
+                1,
+            )
+            y += 8
+
+        max_lines = max(4, (panel.bottom - y - 8) // 18)
+        for line in list(log_lines)[-max_lines:]:
             text = line if len(line) < 36 else line[:33] + "…"
             surface.blit(self.font_sm.render(text, True, COLOR_TEXT), (LOG_X + 10, y))
             y += 18
+            if y > panel.bottom - 16:
+                break
+
+    def _draw_briefing(
+        self,
+        surface: pygame.Surface,
+        title: str,
+        lines: Sequence[str],
+    ) -> None:
+        overlay = pygame.Surface((WINDOW_W, WINDOW_H), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 170))
+        surface.blit(overlay, (0, 0))
+        box_w, box_h = 640, 56 + 22 * max(1, len(lines)) + 36
+        box = pygame.Rect(WINDOW_W // 2 - box_w // 2, WINDOW_H // 2 - box_h // 2 - 40, box_w, box_h)
+        pygame.draw.rect(surface, COLOR_PANEL, box, border_radius=6)
+        pygame.draw.rect(surface, COLOR_ACCENT, box, 2, border_radius=6)
+        surface.blit(
+            self.font_title.render(title or "Столкновение", True, COLOR_ACTIVE),
+            (box.x + 20, box.y + 16),
+        )
+        yy = box.y + 48
+        for line in lines:
+            surface.blit(self.font.render(line[:70], True, COLOR_TEXT), (box.x + 20, yy))
+            yy += 22
+        tip = self.font_sm.render("Space / ЛКМ / Enter — продолжить бой", True, COLOR_MUTED)
+        surface.blit(tip, tip.get_rect(midbottom=(box.centerx, box.bottom - 12)))
 
     def _draw_hud(
         self,
@@ -379,6 +463,7 @@ class CombatRenderer:
         flee_rect: pygame.Rect | None = None,
         audio_muted: bool = False,
         show_flee: bool = False,
+        help_action: Action | None = None,
     ) -> None:
         panel = pygame.Rect(20, HUD_Y, LOG_X - 40, HUD_H)
         pygame.draw.rect(surface, COLOR_PANEL, panel)
@@ -494,11 +579,18 @@ class CombatRenderer:
             flags.append("без звука")
         flag_s = (" · " + ", ".join(flags)) if flags else ""
         flee_hint = " · Esc бежать" if show_flee and not engine.is_finished else ""
-        hint = self.font_sm.render(
-            f"ЛКМ ход · ПКМ осмотр · % · Q/E/X · V · Space{flee_hint}{flag_s}",
-            True,
-            COLOR_MUTED,
-        )
+        if help_action is not None:
+            _, meta, _ = format_action_help(help_action)
+            tip = f"{help_action.name}: {meta}"
+            if len(tip) > 78:
+                tip = tip[:75] + "..."
+            hint = self.font_sm.render(tip, True, COLOR_TEXT)
+        else:
+            hint = self.font_sm.render(
+                f"ЛКМ ход · ПКМ осмотр · % · Q/E/X · V · Space{flee_hint}{flag_s}",
+                True,
+                COLOR_MUTED,
+            )
         surface.blit(hint, (actions_left, panel.bottom - 18))
 
     def _draw_end_banner(

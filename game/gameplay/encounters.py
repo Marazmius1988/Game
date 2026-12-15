@@ -49,6 +49,8 @@ class EncounterSpec:
     title: str
     ambush: bool = False
     intro: str = ""
+    briefing: tuple[str, ...] = ()
+    """Optional multi-line story card shown before the fight starts."""
 
 
 ENCOUNTERS: dict[str, EncounterSpec] = {
@@ -108,9 +110,15 @@ ENCOUNTERS: dict[str, EncounterSpec] = {
         map_id="ruins",
         monster_ids=("animated_armor", "shadow"),
         clear_flag="cleared_house_wrath",
-        title="Гнев Дома",
+        title="Гнев Дома Дёрстов",
         ambush=True,
-        intro="Дом не отпускает. Тени и железо встают на пороге.",
+        intro="Дом не отпускает чужаков с правдой о ритуале.",
+        briefing=(
+            "Это не засада с улицы — сам особняк бьёт в ответ.",
+            "После ритуала в подвале дом оживляет стражей: пустой доспех",
+            "с нижних залов и тень, выползшую из склепа.",
+            "Победите их, затем снова выйдите (Esc) и скажите Розе правду.",
+        ),
     ),
     "assault_parriwimple": EncounterSpec(
         id="assault_parriwimple",

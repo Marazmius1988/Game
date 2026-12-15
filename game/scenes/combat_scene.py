@@ -48,6 +48,20 @@ class CombatScene(Scene):
         self._reward_font = get_font("consolas", 16)
         if spec.intro:
             self.ctrl.log_lines.insert(0, spec.intro)
+        from combat_engine.loader import PLAYER_TEAM
+
+        briefing = list(spec.briefing or ())
+        if not briefing and spec.intro:
+            briefing = [spec.intro]
+        foes = [e.name for e in entities if e.team != PLAYER_TEAM]
+        unique_foes: list[str] = []
+        for name in foes:
+            if name not in unique_foes:
+                unique_foes.append(name)
+        if unique_foes:
+            briefing.append("Противники: " + ", ".join(unique_foes) + ".")
+        if briefing:
+            self.ctrl.set_briefing(spec.title or "Бой", briefing)
 
     def _sheet(self) -> CharacterSheet:
         world = self._world()

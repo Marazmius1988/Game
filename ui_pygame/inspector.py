@@ -119,10 +119,18 @@ class UnitInspector:
             elif action.is_aoe:
                 info = f"{action.name}{tag} · AOE r{action.aoe_radius} · {action.damage_formula}"
             else:
-                info = f"{action.name}{tag} · {action.description[:28] or action.damage_formula}"
+                info = f"{action.name}{tag}"
             for wrapped in _wrap(self._small, info, w - 28):
                 surface.blit(self._small.render(wrapped, True, COLOR_TEXT), (x + 12, cy))
                 cy += 15
+            blurb = (action.description or "").strip()
+            if blurb:
+                for wrapped in _wrap(self._small, blurb, w - 28):
+                    if cy > y + h - 40:
+                        break
+                    surface.blit(self._small.render(wrapped, True, COLOR_MUTED), (x + 12, cy))
+                    cy += 14
+                cy += 4
         surface.blit(
             self._small.render("ПКМ / Esc — закрыть", True, COLOR_MUTED),
             (x + 12, y + h - 22),
