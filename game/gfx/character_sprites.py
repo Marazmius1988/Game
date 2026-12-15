@@ -100,27 +100,44 @@ def spec_from_character_id(character_id: str, *, scale: int = 3) -> SpriteSpec |
     )
 
 
+def features_for_class(class_id: str) -> tuple[str, ...]:
+    """Default gear tags for procedural class look."""
+    cid = (class_id or "warrior").strip().lower()
+    mapping: dict[str, tuple[str, ...]] = {
+        "warrior": ("sword", "shield"),
+        "mage": ("staff", "robe"),
+        "rogue": ("dagger", "hood"),
+        "cleric": ("holy_symbol", "robe"),
+        "barbarian": ("axe", "muscle"),
+        "ranger": ("bow", "cloak"),
+        "noble": ("rapier", "dress"),
+    }
+    return mapping.get(cid, ())
+
+
+def encode_pc_visual(race_id: str, class_id: str) -> str:
+    """Stable visual_id for player/companion sheets without cast entries."""
+    return f"pc:{(race_id or 'human').strip()}:{(class_id or 'warrior').strip()}"
+
+
+def parse_pc_visual(visual_id: str) -> tuple[str, str] | None:
+    """Return (race_id, class_id) for ``pc:race:class`` tokens."""
+    raw = (visual_id or "").strip()
+    if not raw.startswith("pc:"):
+        return None
+    parts = raw.split(":")
+    if len(parts) < 3:
+        return None
+    return parts[1] or "human", parts[2] or "warrior"
+
+
 def spec_from_sheet(sheet, *, scale: int = 3) -> SpriteSpec:
-    features: list[str] = []
-    if sheet.class_id == "warrior":
-        features += ["sword", "shield"]
-    elif sheet.class_id == "mage":
-        features += ["staff", "robe"]
-    elif sheet.class_id == "rogue":
-        features += ["dagger", "hood"]
-    elif sheet.class_id == "cleric":
-        features += ["holy_symbol", "robe"]
-    elif sheet.class_id == "barbarian":
-        features += ["axe", "muscle"]
-    elif sheet.class_id == "ranger":
-        features += ["bow", "cloak"]
-    elif sheet.class_id == "noble":
-        features += ["rapier", "dress"]
+    features = features_for_class(sheet.class_id)
     return SpriteSpec(
         race_id=sheet.race_id or "human",
         class_id=sheet.class_id or "warrior",
         outfit=tuple(sheet.color) if sheet.color else None,  # type: ignore[arg-type]
-        features=tuple(features),
+        features=features,
         scale=scale,
     )
 
@@ -410,6 +427,35 @@ def get_sprite_for_character(character_id: str, scale: int = 3) -> CharacterSpri
     return CharacterSprite(spec)
 
 
+def get_sprite_for_visual(
+    visual_id: str,
+    *,
+    scale: int = 2,
+    fallback_team_player: bool = False,
+) -> CharacterSprite | None:
+    """
+    Resolve combat ``visual_id`` to a sprite.
+
+    Supports cast ids from ``characters.json`` and ``pc:race:class`` tokens
+    produced by the campaign combat bridge for player sheets.
+    """
+    vid = (visual_id or "").strip()
+    if not vid:
+        if fallback_team_player:
+            return get_sprite("human", "warrior", scale, features=features_for_class("warrior"))
+        return None
+    pc = parse_pc_visual(vid)
+    if pc is not None:
+        race_id, class_id = pc
+        return get_sprite(race_id, class_id, scale, features=features_for_class(class_id))
+    spr = get_sprite_for_character(vid, scale=scale)
+    if spr is not None:
+        return spr
+    if fallback_team_player:
+        return get_sprite("human", "warrior", scale, features=features_for_class("warrior"))
+    return None
+
+
 def blit_character(
     surface: pygame.Surface,
     character_id: str,
@@ -419,8 +465,8 @@ def blit_character(
     facing_right: bool = True,
     anchor: str = "midbottom",
 ) -> bool:
-    """Draw cast member at dest. Returns False if unknown id."""
-    spr = get_sprite_for_character(character_id, scale=scale)
+    """Draw cast member / pc: visual at dest. Returns False if unknown id."""
+    spr = get_sprite_for_visual(character_id, scale=scale)
     if spr is None:
         return False
     frame = spr.frame(facing_right=facing_right, moving=False, phase=0.0)
