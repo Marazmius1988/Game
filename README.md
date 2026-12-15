@@ -22,21 +22,35 @@
 5. Прокачка: предпочтительно **вехи** (`milestone_leveling`).
 6. Финал со Страдом — не реализован.
 
-## Quick start
+## Quick start (Windows)
 
-```bash
-cd D:\python\Game   # или клон репозитория
+Нужны **Python 3.11+** ([python.org](https://www.python.org/downloads/), галочка *Add python.exe to PATH*) и PowerShell / cmd.
+
+```powershell
+cd D:\python\Game
 python -m venv .venv
-# Windows:
 .\.venv\Scripts\activate
-# Linux/macOS:
-# source .venv/bin/activate
+python -m pip install -U pip
 pip install -r requirements.txt
-python main.py          # кампания
-python play_pygame.py   # отдельный конструктор боя (отладка тактики)
-python demo.py          # headless-демо combat_engine
-pytest                  # ~103 тестов
+python main.py
 ```
+
+| Команда | Что запускает |
+|---------|----------------|
+| `python main.py` | Кампания (основная игра) |
+| `python play_pygame.py` | Отдельный конструктор тактического боя |
+| `python demo.py` | Headless-демо `combat_engine` |
+| `pytest` | Тесты (~111) |
+
+Повторный запуск (venv уже создан):
+
+```powershell
+cd D:\python\Game
+.\.venv\Scripts\activate
+python main.py
+```
+
+Linux/macOS: `source .venv/bin/activate` вместо `.\.venv\Scripts\activate`.
 
 ### Управление в кампании
 
@@ -47,9 +61,9 @@ pytest                  # ~103 тестов
 | F | **Напасть** (не на сюжетных НПС) |
 | J | Журнал + инвентарь (↑↓ · E осмотреть · Q экипировать оружие) |
 | Esc | Пауза / выход из здания (в бою после конца — вернуться) |
-
-**Пролог «Дом смерти»:** Esc из особняка = на улицу у дома, не в деревню. После ритуала в подвале дом бьёт один раз (`house_wrath`); затем **E у Розы → «Мы знаем правду»** — телепорт в Баровию. Дневник / лента / маска — сюжетные улики (читаются в J), не ключи от дверей.
 | В бою | ЛКМ ход/атака · 1–9 умения · Space конец хода · Enter/M/R после боя — в мир |
+
+**Пролог «Дом смерти»:** Esc из особняка = на улицу у дома, не в деревню. После ритуала в подвале дом бьёт один раз (`house_wrath`); затем **E у Розы → «Мы знаем правду»** — телепорт в Баровию. Дневник / лента / маска — сюжетные улики (читаются в J), не ключи от дверей. Поднятый предмет пропадает с пола.
 
 Старт потока: **меню** → вступление **Мастера** → раса/класс → Дом смерти → деревня. Внизу экрана — реплики Мастера.
 
@@ -157,8 +171,9 @@ Game/
 - **Классовые механики боя:** AOE + спасброски (Маг), Sneak Attack (Плут), Second Wind (Воин); превью зоны и VFX взрыва в `ui_pygame`.
 - **Death saving throws:** герои на 0 HP → `UNCONSCIOUS` + броски 1d20; лечение поднимает; 3 провала / TPK; KO-индикатор и пипы в UI.
 - **Initiative Tracker UI:** верхняя полоска раунда + карточки бойцов (`ui_pygame/initiative_bar.py`); hover sync на сетке + tooltip; цветные бейджи состояний у HP на клетке; геттер `CombatEngine.initiative_tracker()`.
-- **Пролог UX:** журнал J с осмотром/экипировкой; сюжетные предметы с читаемыми notes; подсказки выхода через Розу; лут снимается с пола (persist в сейве).
-- Тесты: **pytest** (вкл. `test_death_saves`, `test_initiative_ui`, `test_journal_panel`).
+- **Пролог UX:** журнал J с осмотром/экипировкой; сюжетные предметы с читаемыми notes; подсказки выхода через Розу; лут снимается с пола (live draw + persist в сейве).
+- README: явный **Quick start (Windows)** для запуска кампании.
+- Тесты: **pytest** (вкл. `test_death_saves`, `test_initiative_ui`, `test_journal_panel`), **111**.
 
 **Не сделано / слабые места для ревью требований**
 
@@ -204,6 +219,7 @@ Game/
 | 2026-12-15 | AOE/сейвы, sneak attack, second wind в `combat_engine` | Классовый MVP 5e без pygame в ядре |
 | 2026-12-15 | Death saves только у героев (`uses_death_saves`) | Монстры умирают сразу; TPK по активным бойцам |
 | 2026-12-15 | Initiative Tracker только в `ui_pygame` + read-only геттер в engine | Не тащить pygame в ядро; сетка сдвинута под полоску |
+| 2026-12-15 | Пролог: выход в деревню только через Розу после ритуала; лут live | Не путать Esc из дома с побегом из долины; предметы не «залипают» на полу |
 
 ## Next (suggested order)
 
