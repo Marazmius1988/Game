@@ -21,7 +21,7 @@ python main.py
 pytest
 ```
 
-Управление (прототип): Enter/Space — старт, WASD/стрелки — движение, Esc — назад в boot.
+Управление (прототип): Enter/Space — старт → выбор расы/класса → мир; WASD/стрелки — движение; Esc — назад.
 
 ## Git workflow
 
@@ -53,12 +53,17 @@ Game/
     config.py             # константы окна, tile, пути
     core/dice.py          # d20, NdM+K, модификаторы характеристик
     combat/rules.py       # атака vs AC, урон, initiative, proficiency
-    characters/stats.py   # AbilityScores, CharacterSheet
+    characters/
+      stats.py            # AbilityScores, CharacterSheet
+      catalog.py          # загрузка races/classes из JSON
+      builder.py          # сборка листа из расы+класса
     entities/             # Entity, Player (overworld)
     world/map.py          # TileMap stub (позже — загрузка JSON)
-    scenes/               # BootScene → WorldScene (+ позже CombatScene)
+    scenes/               # Boot → CharacterCreate → World (+ позже Combat)
     ui/                   # HUD / меню (пока пусто)
   data/                   # контент
+    races.json            # Человек, Тифлинг, Гном
+    classes.json          # Маг, Воин, Плут
     items.json
     monsters.json
     maps/starter.json
@@ -88,8 +93,12 @@ Game/
 | Proficiency | `2 + (level - 1) // 4` |
 | Initiative | `d20 + DEX mod` |
 | Пока нет | advantage, spell slots, full multiattack, conditions, death saves |
+| Расы | Человек (+1 все); Тифлинг (+2 ХАР, +1 ИНТ); Гном (+2 ИНТ, +1 ТЕЛ) |
+| Классы | Маг (d6, атака ИНТ, AC 10+ЛОВ); Воин (d10, СИЛ, AC 14); Плут (d8, ЛОВ, AC 11+ЛОВ) |
+| HP 1 ур. | `hit_die + CON mod` (максимум кости, без броска) |
+| База статов | все 10, затем расовые бонусы |
 
-Реализация: `game/core/dice.py`, `game/combat/rules.py`, тесты в `tests/test_dice.py`.
+Реализация: `game/core/dice.py`, `game/combat/rules.py`, `game/characters/*`, тесты в `tests/`.
 
 ## Conventions for agents
 
@@ -107,9 +116,10 @@ Game/
 
 - Репозиторий private; `main` через PR; схема веток `dev-1`, `dev-2`, …
 - PR #1 (`develop` → `main`) влит.
-- Каркас pygame: boot → world, движение игрока, placeholder tilemap.
+- Каркас pygame: boot → character create → world, движение игрока, placeholder tilemap.
+- Выбор расы (Человек / Тифлинг / Гном) и класса (Маг / Воин / Плут); лист собирается из JSON.
 - Кости / упрощённый combat math + pytest.
-- JSON-заготовки items / monsters / starter map.
+- JSON-заготовки races / classes / items / monsters / starter map.
 - Этот handoff-README.
 
 **Не сделано (ожидаемо)**
@@ -117,7 +127,7 @@ Game/
 - Загрузка карт из `data/maps/*.json`.
 - Коллизии, камера, следование за игроком.
 - Сцена боя, initiative order, UI боя.
-- Инвентарь, экипировка, лут.
+- Инвентарь, экипировка, лут; слоты заклинаний мага.
 - NPC / диалоги / квесты.
 - Сохранения в `saves/`.
 - Настоящие спрайты в `assets/`.
@@ -131,13 +141,14 @@ Game/
 | 2026-12-15 | Упрощённый D&D, не полный 5e | Быстрый MVP, формулы в одном месте |
 | 2026-12-15 | Ветка develop → MR → main | Стабильный main при соло-разработке |
 | 2026-12-15 | Рабочие ветки `dev-1`, `dev-2`, … → PR → `main` | Нумерованные ветки вместо одной `develop` |
+| 2026-12-15 | Расы/классы в JSON + CharacterCreateScene | Контент отдельно от UI; превью листа до входа в мир |
 
 ## Next (suggested order)
 
 1. Загрузчик `TileMap` из `data/maps/starter.json` + коллизии по тайлам.
 2. Камера, центрированная на игроке.
 3. Триггер encounter → `CombatScene` (ход: initiative → атака/движение-заглушка → урон).
-4. Привязка `CharacterSheet` + оружие из `items.json` к игроку и гоблину из `monsters.json`.
+4. Привязка оружия из `items.json` к классу; бой с гоблином из `monsters.json`.
 5. HUD: HP, ход, лог бросков.
 6. Минимальный inventory / equip.
 

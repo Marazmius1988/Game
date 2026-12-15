@@ -10,9 +10,9 @@ from game.entities.entity import Entity
 
 
 class Player(Entity):
-    def __init__(self, x: float, y: float) -> None:
-        super().__init__(x, y, color=(90, 180, 255))
-        self.sheet = CharacterSheet(name="Hero")
+    def __init__(self, x: float, y: float, sheet: CharacterSheet | None = None) -> None:
+        self.sheet = sheet or CharacterSheet(name="Hero")
+        super().__init__(x, y, color=self.sheet.color)
         self.speed = config.PLAYER_SPEED
 
     def update(self, dt: float, keys: pygame.key.ScancodeWrapper) -> None:
