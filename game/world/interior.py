@@ -109,24 +109,41 @@ class InteriorMap:
         surface.blit(baked, (ox, oy))
 
         # Live pickups: not baked, so removing from self.objects hides them at once.
-        # Nearby object nameplates only (avoids stacked labels across the room).
+        # Nearby nameplates use collision layout so labels never stack.
+        from game.gfx.nameplates import Nameplate, draw_nameplates
+
         font = get_font("consolas", max(11, self.tile_size // 4))
         ts = self.tile_size
         fx, fy = focus_tile if focus_tile is not None else (-999, -999)
+        plates: list[Nameplate] = []
         for obj in self.objects:
-            if obj.kind != "item":
-                continue
             near = abs(obj.x - fx) + abs(obj.y - fy) <= 2
-            draw_interior_object(
-                surface,
-                obj,
-                self.style,
-                ts,
-                font,
-                camera_x=camera_x,
-                camera_y=camera_y,
-                show_label=near,
-            )
+            if obj.kind == "item":
+                draw_interior_object(
+                    surface,
+                    obj,
+                    self.style,
+                    ts,
+                    font,
+                    camera_x=camera_x,
+                    camera_y=camera_y,
+                    show_label=False,
+                )
+            if near and obj.kind in {"item", "npc", "hazard", "prop", "portal"}:
+                plates.append(
+                    Nameplate(
+                        text=obj.name,
+                        anchor_x=obj.x * ts + ts / 2,
+                        anchor_y=obj.y * ts + 2,
+                    )
+                )
+        draw_nameplates(
+            surface,
+            plates,
+            camera_x=camera_x,
+            camera_y=camera_y,
+            font=font,
+        )
 
 
 def _parse_layout(rows: list[str]) -> tuple[list[list[int]], int, int]:

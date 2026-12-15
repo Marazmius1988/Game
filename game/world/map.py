@@ -240,37 +240,72 @@ class TileMap:
                 baked.blit(bg, (lx, ly))
                 baked.blit(label, (lx + 4, ly + 2))
 
-        from game.gfx.character_sprites import blit_character
+        # NPCs are drawn live in draw() so nameplates can de-overlap and
+        # clustered characters can be visually spaced without baking fights.
 
-        npc_font = get_font("consolas", 11)
+        self._baked = baked.convert()
+        return self._baked
+
+    def _npc_visual_offsets(self) -> dict[str, tuple[float, float]]:
+        """Spread NPCs that share / neighbour a tile so sprites don't stack."""
+        ts = self.tile_size
+        offsets: dict[str, tuple[float, float]] = {n.id: (0.0, 0.0) for n in self.npcs}
+        remaining = list(self.npcs)
+        while remaining:
+            seed = remaining.pop(0)
+            group = [seed]
+            changed = True
+            while changed:
+                changed = False
+                for other in list(remaining):
+                    if any(abs(other.x - g.x) + abs(other.y - g.y) <= 1 for g in group):
+                        group.append(other)
+                        remaining.remove(other)
+                        changed = True
+            if len(group) < 2:
+                continue
+            group.sort(key=lambda n: (n.x, n.y, n.id))
+            n = len(group)
+            for i, npc in enumerate(group):
+                spread = (i - (n - 1) / 2.0) * (ts * 0.55)
+                offsets[npc.id] = (spread, -abs(i - (n - 1) / 2.0) * 2.0)
+        return offsets
+
+    def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
+        from game.gfx.character_sprites import blit_character
+        from game.gfx.nameplates import Nameplate, draw_nameplates
+
+        baked = self.ensure_baked()
+        # Negative camera centers maps smaller than the window (letterbox gutters).
+        surface.blit(baked, (-int(camera_x), -int(camera_y)))
+
+        ts = self.tile_size
+        offsets = self._npc_visual_offsets()
+        plates: list[Nameplate] = []
         for npc in self.npcs:
-            px, py = npc.x * ts, npc.y * ts
+            dx, dy = offsets.get(npc.id, (0.0, 0.0))
+            px = npc.x * ts + dx
+            py = npc.y * ts + dy
+            feet = (px + ts / 2, py + ts - 2)
             drawn = blit_character(
-                baked,
+                surface,
                 npc.id,
-                (px + ts // 2, py + ts - 2),
+                (int(feet[0] - camera_x), int(feet[1] - camera_y)),
                 scale=2,
                 facing_right=True,
                 anchor="midbottom",
             )
             if not drawn:
-                pygame.draw.rect(baked, (90, 150, 200), (px + 8, py + 6, 16, 22))
-                pygame.draw.circle(baked, (230, 200, 170), (px + 16, py + 8), 5)
-            label = npc_font.render(npc.name[:16], True, (235, 230, 220))
-            baked.blit(label, (px - 4, py - 10))
-
-        self._baked = baked.convert()
-        return self._baked
-
-    def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
-        baked = self.ensure_baked()
-        src = pygame.Rect(
-            int(camera_x),
-            int(camera_y),
-            surface.get_width(),
-            surface.get_height(),
-        )
-        src = src.clip(baked.get_rect())
-        if src.width <= 0 or src.height <= 0:
-            return
-        surface.blit(baked, (src.x - int(camera_x), src.y - int(camera_y)), src)
+                sx = int(px + 8 - camera_x)
+                sy = int(py + 6 - camera_y)
+                pygame.draw.rect(surface, (90, 150, 200), (sx, sy, 16, 22))
+                pygame.draw.circle(surface, (230, 200, 170), (sx + 8, sy + 2), 5)
+            # Nameplate anchor just above the head
+            plates.append(
+                Nameplate(
+                    text=npc.name,
+                    anchor_x=feet[0],
+                    anchor_y=py + 4,
+                )
+            )
+        draw_nameplates(surface, plates, camera_x=camera_x, camera_y=camera_y)

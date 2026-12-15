@@ -41,7 +41,7 @@ python main.py
 | `python main.py` | Кампания (основная игра) |
 | `python play_pygame.py` | Отдельный конструктор тактического боя |
 | `python demo.py` | Headless-демо `combat_engine` |
-| `pytest` | Тесты (**184**) |
+| `pytest` | Тесты (**189**) |
 
 Повторный запуск (venv уже создан):
 
@@ -69,6 +69,8 @@ Linux/macOS: `source .venv/bin/activate` вместо `.\.venv\Scripts\activate`
 Старт потока: **меню** → вступление **Мастера** → раса/класс → Дом смерти → деревня. Внизу экрана — реплики Мастера.
 
 **Интерьеры:** размер тайла подгоняется под окно (`fit_interior_tile_size`) — комнаты не «маркой» в углу. HUD (название / подсказки / промпт) в одной панели с фоном, без наложений текста.
+
+**HUD / letterbox:** маленькие карты (Дом смерти и т.п.) прижимаются влево; текст уезжает в **пустой правый/нижний** gutter (`game/gfx/hud_layout.py`), а не поверх травы. На полных картах — узкая колонка справа с переносом строк.
 
 **Графика (procedural pixel-art):** единая палитра и 1px-outline (`game/gfx/pixel_art.py`); герой дышит/ходит (`animator`); в бою — walk по path, attack/hurt; у очагов/факелов — тёплый свет (`atmosphere`); в диалоге и ПКМ-инспекторе — портрет 32×32. Бинарных PNG в git нет.
 
@@ -112,15 +114,15 @@ Game/
     scenes/               # Boot, Intro, Create, World, Interior, Combat,
                           # Dialogue, Shop, EncounterEvent
     world/                # map, interior, death_house
-    gfx/                  # pixel_art, animator, atmosphere, tiles, buildings,
-                          # interiors, character_sprites, prop_icons, hud_panel
+    gfx/                  # pixel_art, animator, atmosphere, hud_layout, nameplates,
+                          # tiles, buildings, interiors, character_sprites, prop_icons, hud_panel
   data/
     campaign.json, locations.json, game_master.json
     races.json, classes.json, items.json, monsters.json, companions.json
     characters.json           # каст сценария: раса/класс/внешность
     actions.json, templates.json, maps.json   # контент combat_engine
     maps/village_barovia.json, maps/death_house.json
-  tests/                  # pytest (184)
+  tests/                  # pytest (189)
   saves/                  # локальные сейвы (не в git)
 ```
 
@@ -157,7 +159,9 @@ Game/
 | `interiors.py` | Выпечка комнат (стены, пол, мебель) под `tile_size` |
 | `prop_icons.py` | Предметы по имени (бокал, очаг, факел, алтарь…) |
 | `character_sprites.py` | Шаблоны 24×24: 4 idle / 4 walk / 3 attack / 2 hurt + портрет 32×32 |
-| `hud_panel.py` | Непрозрачные панели HUD без наложений текста |
+| `hud_panel.py` | Непрозрачные панели HUD + wrap текста под ширину gutter |
+| `hud_layout.py` | Letterbox-якоря: текст в пустых полях, не поверх карты |
+| `nameplates.py` | Подписи НПС с фоном и разведением при пересечении |
 
 ### Simplified D&D (MVP)
 
@@ -187,7 +191,7 @@ Game/
 
 ## Status (2026-12-16)
 
-**Сделано (актуальный `main` после merge `dev-modern-pixelart`)**
+**Сделано (актуальный `main` после merge `dev-hud-letterbox`)**
 
 *Кампания / мир*
 - Каркас pygame, расы/классы, кости, готический UI; Quick start (Windows).
@@ -198,6 +202,8 @@ Game/
 - **Метла Дома смерти:** карта `broom_closet`; **Бежать (Esc×2 / кнопка)** в сюжетном бою.
 - **Интерьеры на весь экран** (`fit_interior_tile_size`); HUD-панели без наложений текста.
 - **Modern pixel-art pipeline:** `pixel_art` + `animator` + `atmosphere`; спрайты 24×24 с idle/walk/attack/hurt; портреты 32×32 в диалогах и ПКМ-инспекторе; свет у очагов/факелов и вспышки fire spells.
+- **HUD letterbox:** текст кампании/подсказок/инвентаря в пустых полях экрана (`hud_layout` + wrap); узкие локации не перекрываются панелью слева сверху.
+- **NPC nameplates:** живые подписи с фоном и разведением (`nameplates`); соседние НПС (Роза/Торн) визуально разводятся, имена не сливаются.
 
 *Партия*
 - Спутники (до 4 в бою): найм Исмарка/Ирины; HUD «Отряд»; сейвы HP/состава/зелий.
@@ -209,7 +215,7 @@ Game/
 - **UX:** ПКМ-инспектор **с портретом**; плашка `%` / SAVE DC / HEAL; процедурный звук (mute **V**).
 - **Feel:** ЛКМ = подход+атака; walk-кадры на path-tween; attack/hurt позы; справка умений + briefing; `house_wrath` пояснён.
 - **Баланс 1 ур.:** primary array 15/14/13; class kit первым; fire_bolt 1d10+мод.
-- Тесты: **pytest 184**.
+- Тесты: **pytest 189**.
 
 **Не сделано / слабые места**
 
@@ -271,10 +277,12 @@ Game/
 | 2026-12-16 | Детализация procedural gfx (тайлы/здания/классы/иконки) | Типы должны читаться с первого взгляда без внешних ассетов |
 | 2026-12-16 | `pixel_art` + 24×24 banks (idle/walk/attack/hurt) + atmosphere | Современный indie pixel look без PNG; кэш поверхностей |
 | 2026-12-16 | Портреты 32×32 в DialogueScene и UnitInspector | Лица НПС/бойцов читаются в UI |
+| 2026-12-16 | HUD в letterbox (`hud_layout`); карта влево при узкой локации | Текст не перекрывает playfield, пока справа пусто |
+| 2026-12-16 | Live NPC nameplates + visual spread (`nameplates.py`) | Роза/Торн и соседние НПС больше не сливают имена/спрайты |
 
 ## Next (suggested order)
 
-1. Плейтест свежего `main` (анимации на карте, свет в таверне, портреты, бой: walk/attack/hurt).
+1. Плейтест свежего `main` (HUD справа на Доме смерти; Роза/Торн без наложений имён; анимации/портреты/бой).
 2. Следующая локация по одной: лагерь Вистани / Мадам Ева → Валлаки… (без «всего модуля сразу»).
 3. ¾ cover / Ready / Shield; volume в меню; живые спрайты спутников на карте.
 

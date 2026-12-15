@@ -14,7 +14,8 @@ from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gfx.atmosphere import Atmosphere, default_interior
 from game.gfx.fonts import get_font
-from game.gfx.hud_panel import blit_panel_lines
+from game.gfx.hud_layout import centered_camera, compute_hud_anchors
+from game.gfx.hud_panel import blit_text_panel
 from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import InteriorMap, get_interior
@@ -115,19 +116,9 @@ class InteriorScene(Scene):
 
     def _update_camera(self) -> None:
         map_w, map_h = self.interior.pixel_size()
-        # Center small interiors; scroll large ones like the outdoor map.
-        if map_w <= config.WINDOW_WIDTH:
-            self.camera_x = (map_w - config.WINDOW_WIDTH) / 2
-        else:
-            self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
-            max_x = map_w - config.WINDOW_WIDTH
-            self.camera_x = max(0.0, min(self.camera_x, max_x))
-        if map_h <= config.WINDOW_HEIGHT:
-            self.camera_y = (map_h - config.WINDOW_HEIGHT) / 2
-        else:
-            self.camera_y = self.player.y - config.WINDOW_HEIGHT / 2
-            max_y = map_h - config.WINDOW_HEIGHT
-            self.camera_y = max(0.0, min(self.camera_y, max_y))
+        self.camera_x, self.camera_y = centered_camera(
+            map_w, map_h, self.player.x, self.player.y
+        )
 
     def _tile(self) -> tuple[int, int]:
         ts = self.interior.tile_size
@@ -421,13 +412,22 @@ class InteriorScene(Scene):
             surface, camera_x=self.camera_x, camera_y=self.camera_y
         )
 
-        lines: list[tuple[pygame.Surface, None]] = [
-            (self._title_font.render(self.interior.name, True, (230, 220, 200)), None),
-            (self._hint, None),
+        map_w, map_h = self.interior.pixel_size()
+        anchors = compute_hud_anchors(
+            map_w,
+            map_h,
+            self.camera_x,
+            self.camera_y,
+            window_w=surface.get_width(),
+            window_h=surface.get_height(),
+        )
+        text_lines: list[tuple[str, tuple[int, int, int]]] = [
+            (self.interior.name, (230, 220, 200)),
+            ("WASD · E осмотр · F бой · J журнал · Esc наружу", config.COLOR_MUTED),
         ]
         obj = self.interior.object_at(tx, ty, radius=1)
         if self.interior.is_exit(tx, ty):
-            lines.append((self._label("E — выйти на улицу", (180, 200, 160)), None))
+            text_lines.append(("E — выйти на улицу", (180, 200, 160)))
         elif obj is not None:
             if obj.portal_to:
                 verb = "подняться/спуститься"
@@ -439,21 +439,37 @@ class InteriorScene(Scene):
                 verb = "взять"
             else:
                 verb = "осмотреть"
-            lines.append(
-                (self._label(f"E — {verb}: {obj.name}", (180, 160, 120)), None)
-            )
+            text_lines.append((f"E — {verb}: {obj.name}", (180, 160, 120)))
         if self._msg:
             text = self._msg if len(self._msg) < 110 else self._msg[:107] + "…"
-            lines.append((self._label(text, (230, 210, 170)), None))
-        blit_panel_lines(surface, lines, x=12, y=10)
+            text_lines.append((text, (230, 210, 170)))
 
-        draw_party_roster(surface, self.world.party, self.player.sheet)
-        inv = self.world.party.inventory.summary_line()
-        blit_panel_lines(
+        info_bottom = blit_text_panel(
             surface,
-            [(self._label(inv, (180, 180, 160)), None)],
-            x=12,
-            y=surface.get_height() - 118,
+            self._font,
+            text_lines,
+            x=anchors.info_x,
+            y=anchors.info_y,
+            max_width=anchors.info_max_width,
+        )
+        roster_y = (
+            info_bottom + 8
+            if anchors.gutter in {"right", "overlay"} and self.world.party.companions
+            else anchors.roster_y
+        )
+        draw_party_roster(
+            surface,
+            self.world.party,
+            self.player.sheet,
+            y=roster_y,
+        )
+        blit_text_panel(
+            surface,
+            self._font,
+            [(self.world.party.inventory.summary_line(), (180, 180, 160))],
+            x=anchors.inv_x,
+            y=anchors.inv_y,
+            max_width=anchors.inv_max_width,
         )
 
         draw_gm_bar(surface, self.world.party)
