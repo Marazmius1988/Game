@@ -13,6 +13,7 @@ from game.gameplay.dialogue import dialogue_id_for_npc
 from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gfx.fonts import get_font
+from game.gfx.hud_panel import blit_panel_lines
 from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import InteriorMap, get_interior
@@ -46,11 +47,15 @@ class InteriorScene(Scene):
         self.interior.ensure_baked()
         sx, sy = self.interior.spawn_pixels()
         self.player = Player(x=sx, y=sy, sheet=world.player.sheet)
+        # Keep walk speed feel similar when interiors use larger tiles.
+        scale = self.interior.tile_size / config.TILE_SIZE
+        self.player.speed = config.PLAYER_SPEED * scale
         self.camera_x = 0.0
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
+        self._title_font = get_font("consolas", 18)
         self._hint = self._font.render(
-            "WASD · E — осмотреть/взять · F — напасть · J — журнал/инвентарь · Esc — на улицу",
+            "WASD · E осмотр · F бой · J журнал · Esc наружу",
             True,
             config.COLOR_MUTED,
         )
@@ -89,17 +94,26 @@ class InteriorScene(Scene):
         return self._cache[key]
 
     def _update_camera(self) -> None:
-        self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
-        self.camera_y = self.player.y - config.WINDOW_HEIGHT / 2
-        max_x = max(0.0, self.interior.width * config.TILE_SIZE - config.WINDOW_WIDTH)
-        max_y = max(0.0, self.interior.height * config.TILE_SIZE - config.WINDOW_HEIGHT)
-        self.camera_x = max(0.0, min(self.camera_x, max_x))
-        self.camera_y = max(0.0, min(self.camera_y, max_y))
+        map_w, map_h = self.interior.pixel_size()
+        # Center small interiors; scroll large ones like the outdoor map.
+        if map_w <= config.WINDOW_WIDTH:
+            self.camera_x = (map_w - config.WINDOW_WIDTH) / 2
+        else:
+            self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
+            max_x = map_w - config.WINDOW_WIDTH
+            self.camera_x = max(0.0, min(self.camera_x, max_x))
+        if map_h <= config.WINDOW_HEIGHT:
+            self.camera_y = (map_h - config.WINDOW_HEIGHT) / 2
+        else:
+            self.camera_y = self.player.y - config.WINDOW_HEIGHT / 2
+            max_y = map_h - config.WINDOW_HEIGHT
+            self.camera_y = max(0.0, min(self.camera_y, max_y))
 
     def _tile(self) -> tuple[int, int]:
+        ts = self.interior.tile_size
         return (
-            int(self.player.x // config.TILE_SIZE),
-            int(self.player.y // config.TILE_SIZE),
+            int(self.player.x // ts),
+            int(self.player.y // ts),
         )
 
     def _exit_to_world(self) -> "WorldScene":
@@ -375,18 +389,19 @@ class InteriorScene(Scene):
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill((12, 10, 14))
-        self.interior.draw(surface, self.camera_x, self.camera_y)
+        tx, ty = self._tile()
+        self.interior.draw(
+            surface, self.camera_x, self.camera_y, focus_tile=(tx, ty)
+        )
         self.player.draw(surface, self.camera_x, self.camera_y)
 
-        surface.blit(self._hint, (12, 12))
-        draw_party_roster(surface, self.world.party, self.player.sheet)
-        inv = self.world.party.inventory.summary_line()
-        surface.blit(self._label(inv, (180, 180, 160)), (12, surface.get_height() - 118))
-
-        tx, ty = self._tile()
+        lines: list[tuple[pygame.Surface, None]] = [
+            (self._title_font.render(self.interior.name, True, (230, 220, 200)), None),
+            (self._hint, None),
+        ]
         obj = self.interior.object_at(tx, ty, radius=1)
         if self.interior.is_exit(tx, ty):
-            surface.blit(self._label("E — выйти на улицу", (180, 200, 160)), (12, 36))
+            lines.append((self._label("E — выйти на улицу", (180, 200, 160)), None))
         elif obj is not None:
             if obj.portal_to:
                 verb = "подняться/спуститься"
@@ -398,11 +413,22 @@ class InteriorScene(Scene):
                 verb = "взять"
             else:
                 verb = "осмотреть"
-            surface.blit(self._label(f"E — {verb}: {obj.name}", (180, 160, 120)), (12, 36))
-
+            lines.append(
+                (self._label(f"E — {verb}: {obj.name}", (180, 160, 120)), None)
+            )
         if self._msg:
             text = self._msg if len(self._msg) < 110 else self._msg[:107] + "…"
-            surface.blit(self._label(text, (230, 210, 170)), (12, 60))
+            lines.append((self._label(text, (230, 210, 170)), None))
+        blit_panel_lines(surface, lines, x=12, y=10)
+
+        draw_party_roster(surface, self.world.party, self.player.sheet)
+        inv = self.world.party.inventory.summary_line()
+        blit_panel_lines(
+            surface,
+            [(self._label(inv, (180, 180, 160)), None)],
+            x=12,
+            y=surface.get_height() - 118,
+        )
 
         draw_gm_bar(surface, self.world.party)
 

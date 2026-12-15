@@ -30,11 +30,16 @@ def draw_party_roster(
     font = get_font("consolas", 14)
     lines = ["Отряд"] + party.roster_lines(lead)
     rendered = [font.render(line, True, (200, 190, 170) if i else (160, 150, 130)) for i, line in enumerate(lines)]
-    width = max(s.get_width() for s in rendered)
+    pad = 6
+    width = max(s.get_width() for s in rendered) + pad * 2
+    height = len(rendered) * 15 + pad * 2
+    panel = pygame.Surface((width, height), pygame.SRCALPHA)
+    panel.fill((8, 8, 12, 200))
     if x is None:
         x = surface.get_width() - width - 16
-    cy = y
+    cy = pad
     for surf in rendered:
-        surface.blit(surf, (x, cy))
+        panel.blit(surf, (pad, cy))
         cy += 15
-    return cy
+    surface.blit(panel, (x, y))
+    return y + height

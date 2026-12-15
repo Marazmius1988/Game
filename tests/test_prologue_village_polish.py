@@ -72,8 +72,9 @@ def test_cemetery_burial_with_coffin():
     world.party.set_flag("carrying_kolyan")
     scene = InteriorScene(world, "cemetery")
     plot = next(o for o in scene.interior.objects if o.id == "grave_plot")
-    scene.player.x = plot.x * config.TILE_SIZE + 16
-    scene.player.y = plot.y * config.TILE_SIZE + 16
+    ts = scene.interior.tile_size
+    scene.player.x = plot.x * ts + ts / 2
+    scene.player.y = plot.y * ts + ts / 2
     scene._examine()
     assert world.party.flag("kolyan_buried")
     assert world.party.quests.is_done("bury_kolyan")

@@ -8,6 +8,7 @@ import pygame
 
 from game import config
 from game.gfx.fonts import get_font
+from game.gfx.prop_icons import draw_named_prop
 
 if TYPE_CHECKING:
     from game.world.interior import InteriorMap, InteriorObject
@@ -112,7 +113,7 @@ def _shade(c, d):
 
 
 def bake_interior(interior: "InteriorMap") -> pygame.Surface:
-    ts = config.TILE_SIZE
+    ts = getattr(interior, "tile_size", None) or config.TILE_SIZE
     style = STYLES.get(interior.style, STYLES["shop"])
     surf = pygame.Surface((interior.width * ts, interior.height * ts))
     surf.fill(style["wall_edge"])
@@ -122,49 +123,108 @@ def bake_interior(interior: "InteriorMap") -> pygame.Surface:
             rect = pygame.Rect(x * ts, y * ts, ts, ts)
             if tile == 1:  # wall
                 pygame.draw.rect(surf, style["wall"], rect)
-                pygame.draw.rect(surf, style["wall_edge"], rect, 1)
-                # architectural detail by style
+                pygame.draw.rect(surf, style["wall_edge"], rect, max(1, ts // 16))
+                # brick / panel detail
+                step = max(4, ts // 4)
+                for by in range(rect.top + 2, rect.bottom - 2, step):
+                    pygame.draw.line(
+                        surf,
+                        _shade(style["wall"], -12),
+                        (rect.left + 2, by),
+                        (rect.right - 2, by),
+                        1,
+                    )
                 if interior.style == "church" and y % 2 == 0:
-                    pygame.draw.line(surf, style["wall_edge"], (rect.left, rect.centery), (rect.right, rect.centery), 1)
+                    pygame.draw.line(
+                        surf, style["wall_edge"], (rect.left, rect.centery), (rect.right, rect.centery), 1
+                    )
                 elif interior.style == "mansion":
-                    pygame.draw.line(surf, _shade(style["wall"], 15), (rect.left + 4, rect.top), (rect.left + 4, rect.bottom), 1)
+                    pygame.draw.line(
+                        surf,
+                        _shade(style["wall"], 15),
+                        (rect.left + ts // 5, rect.top),
+                        (rect.left + ts // 5, rect.bottom),
+                        1,
+                    )
                 elif interior.style == "tavern" and (x + y) % 3 == 0:
-                    pygame.draw.line(surf, style["wall_edge"], (rect.left, rect.top), (rect.right, rect.bottom), 1)
+                    pygame.draw.line(
+                        surf, style["wall_edge"], (rect.left, rect.top), (rect.right, rect.bottom), 1
+                    )
             elif tile == 2:  # door
                 pygame.draw.rect(surf, style["floor"], rect)
-                pygame.draw.rect(surf, style["door"], (rect.x + 6, rect.y + 4, ts - 12, ts - 6))
-                pygame.draw.circle(surf, (180, 160, 70), (rect.centerx + 4, rect.centery), 2)
+                door = pygame.Rect(rect.x + ts // 5, rect.y + ts // 8, ts - (ts * 2) // 5, ts - ts // 5)
+                pygame.draw.rect(surf, style["door"], door)
+                pygame.draw.rect(surf, style["wall_edge"], door, 1)
+                pygame.draw.circle(surf, (180, 160, 70), (door.right - max(3, ts // 10), door.centery), max(2, ts // 14))
+                # planks
+                pygame.draw.line(surf, _shade(style["door"], 12), (door.left + 3, door.top + 4), (door.left + 3, door.bottom - 4), 1)
+                pygame.draw.line(surf, _shade(style["door"], 12), (door.right - 4, door.top + 4), (door.right - 4, door.bottom - 4), 1)
             elif tile == 3:  # carpet
                 pygame.draw.rect(surf, style["carpet"], rect)
                 pygame.draw.rect(surf, _shade(style["carpet"], -20), rect, 1)
-            elif tile == 4:  # furniture block
+                inset = max(3, ts // 8)
+                pygame.draw.rect(
+                    surf,
+                    _shade(style["carpet"], 18),
+                    rect.inflate(-inset * 2, -inset * 2),
+                    1,
+                )
+            elif tile == 4:  # furniture block (table / counter)
                 pygame.draw.rect(surf, style["floor"], rect)
-                pygame.draw.rect(surf, style["furniture"], (rect.x + 3, rect.y + 6, ts - 6, ts - 10))
-                pygame.draw.rect(surf, style["wall_edge"], (rect.x + 3, rect.y + 6, ts - 6, ts - 10), 1)
+                top = pygame.Rect(rect.x + ts // 10, rect.y + ts // 5, ts - ts // 5, ts // 2)
+                pygame.draw.rect(surf, style["furniture"], top)
+                pygame.draw.rect(surf, style["wall_edge"], top, 1)
+                pygame.draw.rect(surf, _shade(style["furniture"], 20), (top.x + 2, top.y + 2, top.w - 4, max(2, ts // 10)))
+                # legs
+                leg_w = max(2, ts // 12)
+                pygame.draw.rect(surf, _shade(style["furniture"], -15), (top.left + 2, top.bottom, leg_w, ts // 5))
+                pygame.draw.rect(surf, _shade(style["furniture"], -15), (top.right - leg_w - 2, top.bottom, leg_w, ts // 5))
             elif tile == 5:  # grave soil
                 pygame.draw.rect(surf, style["floor"], rect)
-                for i in range(4):
-                    pygame.draw.circle(surf, _shade(style["floor"], -10 + i * 3), (rect.x + 6 + i * 5, rect.y + 10 + (i % 2) * 6), 2)
+                for i in range(max(4, ts // 6)):
+                    pygame.draw.circle(
+                        surf,
+                        _shade(style["floor"], -10 + (i % 4) * 3),
+                        (rect.x + 4 + (i * 7) % (ts - 6), rect.y + 6 + (i * 5) % (ts - 8)),
+                        max(1, ts // 16),
+                    )
             else:  # floor
                 base = style["floor"] if (x + y) % 2 == 0 else style["floor2"]
                 pygame.draw.rect(surf, base, rect)
+                # plank / tile seams
+                pygame.draw.line(
+                    surf,
+                    _shade(base, -10),
+                    (rect.left, rect.bottom - 1),
+                    (rect.right, rect.bottom - 1),
+                    1,
+                )
+                if (x + y) % 2 == 0:
+                    pygame.draw.line(
+                        surf,
+                        _shade(base, 8),
+                        (rect.left + 2, rect.top + ts // 3),
+                        (rect.right - 2, rect.top + ts // 3),
+                        1,
+                    )
                 if interior.style == "shop" and (x * 3 + y) % 7 == 0:
-                    pygame.draw.line(surf, _shade(base, -12), (rect.left, rect.bottom - 2), (rect.right, rect.bottom - 2), 1)
+                    pygame.draw.line(
+                        surf,
+                        _shade(base, -12),
+                        (rect.left, rect.bottom - 2),
+                        (rect.right, rect.bottom - 2),
+                        1,
+                    )
 
     # Static props/npcs/portals only — floor pickups are drawn live so they
-    # disappear immediately when taken into inventory.
-    font = get_font("consolas", 11)
+    # disappear immediately when taken into inventory. No nameplates here
+    # (HUD prompt + icons identify objects; baked titles caused overlap).
+    font = get_font("consolas", max(11, ts // 4))
     for obj in interior.objects:
         if obj.kind == "item":
             continue
-        _draw_object(surf, obj, style, ts, font)
+        _draw_object(surf, obj, style, ts, font, show_label=False)
 
-    # title plate
-    title = get_font("consolas", 14).render(interior.name, True, (230, 220, 200))
-    bg = pygame.Surface((title.get_width() + 12, title.get_height() + 6), pygame.SRCALPHA)
-    bg.fill((10, 10, 14, 170))
-    surf.blit(bg, (8, 8))
-    surf.blit(title, (14, 11))
     return surf
 
 
@@ -177,9 +237,19 @@ def draw_interior_object(
     *,
     camera_x: float = 0.0,
     camera_y: float = 0.0,
+    show_label: bool = False,
 ) -> None:
     """Draw one interior object; optional camera for live overlays."""
-    _draw_object(surf, obj, style, ts, font, camera_x=camera_x, camera_y=camera_y)
+    _draw_object(
+        surf,
+        obj,
+        style,
+        ts,
+        font,
+        camera_x=camera_x,
+        camera_y=camera_y,
+        show_label=show_label,
+    )
 
 
 def _draw_object(
@@ -191,40 +261,53 @@ def _draw_object(
     *,
     camera_x: float = 0.0,
     camera_y: float = 0.0,
+    show_label: bool = False,
 ) -> None:
     from game.gfx.character_sprites import blit_character
 
     px, py = obj.x * ts - int(camera_x), obj.y * ts - int(camera_y)
-    colors = {
-        "npc": (90, 150, 200),
-        "item": (210, 180, 70),
-        "prop": (140, 120, 100),
-        "hazard": (160, 50, 50),
-        "portal": (120, 90, 160),
-    }
-    color = colors.get(obj.kind, (200, 200, 200))
+    npc_scale = max(2, min(4, ts // 16))
     if obj.kind in {"npc", "hazard"}:
         drawn = blit_character(
             surf,
             obj.id,
             (px + ts // 2, py + ts - 2),
-            scale=2,
+            scale=npc_scale,
             facing_right=True,
             anchor="midbottom",
         )
         if not drawn:
             if obj.kind == "hazard":
-                pygame.draw.ellipse(surf, color, (px + 4, py + 8, 24, 20))
-                pygame.draw.circle(surf, (40, 40, 40), (px + 12, py + 14), 2)
-                pygame.draw.circle(surf, (40, 40, 40), (px + 20, py + 14), 2)
+                pygame.draw.ellipse(surf, (160, 50, 50), (px + ts // 6, py + ts // 3, ts * 2 // 3, ts // 2))
+                pygame.draw.circle(surf, (40, 40, 40), (px + ts // 3, py + ts // 2), max(2, ts // 16))
+                pygame.draw.circle(surf, (40, 40, 40), (px + ts * 2 // 3, py + ts // 2), max(2, ts // 16))
             else:
-                pygame.draw.rect(surf, color, (px + 8, py + 6, 16, 22))
-                pygame.draw.circle(surf, (230, 200, 170), (px + 16, py + 8), 5)
-    elif obj.kind == "item":
-        pygame.draw.rect(surf, color, (px + 8, py + 10, 16, 12))
-        pygame.draw.rect(surf, (40, 30, 20), (px + 8, py + 10, 16, 12), 1)
+                pygame.draw.rect(surf, (90, 150, 200), (px + ts // 4, py + ts // 5, ts // 2, ts * 2 // 3))
+                pygame.draw.circle(surf, (230, 200, 170), (px + ts // 2, py + ts // 4), max(4, ts // 8))
+    elif obj.kind in {"item", "prop", "portal"}:
+        draw_named_prop(
+            surf,
+            name=obj.name,
+            obj_id=obj.id,
+            kind=obj.kind,
+            px=px,
+            py=py,
+            ts=ts,
+        )
     else:
-        pygame.draw.rect(surf, color, (px + 6, py + 10, 20, 14))
+        draw_named_prop(
+            surf,
+            name=obj.name,
+            obj_id=obj.id,
+            kind=obj.kind,
+            px=px,
+            py=py,
+            ts=ts,
+        )
 
-    label = font.render(obj.name[:18], True, (235, 230, 220))
-    surf.blit(label, (px - 4, py - 10))
+    if show_label:
+        label = font.render(obj.name[:16], True, (235, 230, 220))
+        bg = pygame.Surface((label.get_width() + 6, label.get_height() + 2), pygame.SRCALPHA)
+        bg.fill((8, 8, 12, 180))
+        surf.blit(bg, (px + ts // 2 - bg.get_width() // 2, py - bg.get_height() - 2))
+        surf.blit(label, (px + ts // 2 - label.get_width() // 2, py - label.get_height() - 1))

@@ -15,6 +15,7 @@ from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gameplay.party import PartyState
 from game.gfx.fonts import get_font
+from game.gfx.hud_panel import blit_panel_lines
 from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import has_interior
@@ -272,18 +273,14 @@ class WorldScene(Scene):
         self.player.draw(surface, self.camera_x, self.camera_y)
 
         surface.blit(self._get_vignette(surface.get_size()), (0, 0))
-        surface.blit(self._campaign_line, (12, 12))
         self._sheet_line = self._font.render(
             self.player.sheet.summary_line(), True, (210, 200, 170)
         )
-        surface.blit(self._sheet_line, (12, 34))
-        surface.blit(self._hint, (12, 56))
-        draw_party_roster(surface, self.party, self.player.sheet)
-        surface.blit(
-            self._label(self._poi_cache, self.party.inventory.summary_line(), (180, 180, 160)),
-            (12, surface.get_height() - 118),
-        )
-
+        hud_lines: list[tuple[pygame.Surface, None]] = [
+            (self._campaign_line, None),
+            (self._sheet_line, None),
+            (self._hint, None),
+        ]
         npc = self._nearby_npc()
         building = self._nearby_building()
         if npc is not None:
@@ -294,34 +291,53 @@ class WorldScene(Scene):
                 and not self.party.flag("death_house_escaped")
             ):
                 prompt = "E — Роза: сказать правду и уйти в деревню"
-            surface.blit(
-                self._label(self._poi_cache, prompt, (180, 160, 120)),
-                (12, 80),
+            hud_lines.append(
+                (self._label(self._poi_cache, prompt, (180, 160, 120)), None)
             )
         elif building is not None:
             prompt = f"E — войти: {building.name}"
             if building.chapter_area:
                 prompt = f"E — войти [{building.chapter_area}] {building.name}"
-            surface.blit(self._label(self._poi_cache, prompt, (180, 160, 120)), (12, 80))
+            hud_lines.append(
+                (self._label(self._poi_cache, prompt, (180, 160, 120)), None)
+            )
         elif (
             self.campaign.location_id == "death_house"
             and self.party.flag("death_house_ritual_seen")
             and not self.party.flag("death_house_escaped")
         ):
-            surface.blit(
-                self._label(
-                    self._poi_cache,
-                    "Пролог: найдите Розу на тропе и скажите правду — иначе из долины не уйти",
-                    (200, 170, 120),
-                ),
-                (12, 80),
+            hud_lines.append(
+                (
+                    self._label(
+                        self._poi_cache,
+                        "Пролог: найдите Розу на тропе и скажите правду — иначе из долины не уйти",
+                        (200, 170, 120),
+                    ),
+                    None,
+                )
             )
-
         if self._status_msg:
-            surface.blit(
-                self._label(self._msg_cache, self._status_msg, (220, 200, 160)),
-                (12, 104),
+            hud_lines.append(
+                (self._label(self._msg_cache, self._status_msg, (220, 200, 160)), None)
             )
+        blit_panel_lines(surface, hud_lines, x=12, y=10)
+
+        draw_party_roster(surface, self.party, self.player.sheet)
+        blit_panel_lines(
+            surface,
+            [
+                (
+                    self._label(
+                        self._poi_cache,
+                        self.party.inventory.summary_line(),
+                        (180, 180, 160),
+                    ),
+                    None,
+                )
+            ],
+            x=12,
+            y=surface.get_height() - 118,
+        )
 
         draw_gm_bar(surface, self.party)
 
