@@ -1,4 +1,4 @@
-"""Character creation: choose race, then class."""
+"""Character creation: choose race, then class (travelers into Barovia)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from typing import Optional, Sequence
 
 import pygame
 
+from game import config
 from game.characters.builder import build_from_defs
 from game.characters.catalog import ClassDef, RaceDef, load_classes, load_races
 from game.scenes.base import Scene
@@ -48,13 +49,9 @@ class CharacterCreateScene(Scene):
         for event in events:
             if event.type != pygame.KEYDOWN:
                 continue
-            if event.key in (pygame.K_LEFT, pygame.K_a):
+            if event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_UP, pygame.K_w):
                 self._move(-1)
-            elif event.key in (pygame.K_RIGHT, pygame.K_d):
-                self._move(1)
-            elif event.key in (pygame.K_UP, pygame.K_w):
-                self._move(-1)
-            elif event.key in (pygame.K_DOWN, pygame.K_s):
+            elif event.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_DOWN, pygame.K_s):
                 self._move(1)
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if self.step == 0:
@@ -78,19 +75,19 @@ class CharacterCreateScene(Scene):
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill((14, 16, 22))
+        surface.fill(config.COLOR_BG)
         title_font = pygame.font.SysFont("consolas", 32)
         body = pygame.font.SysFont("consolas", 20)
         small = pygame.font.SysFont("consolas", 16)
 
         if self.step == 0:
-            title = "Выбор расы"
+            title = "Кто ты в туманах? — раса"
             options = self.races
             index = self.race_index
             detail = self.selected_race.description
             bonus_text = self._format_bonuses(self.selected_race.ability_bonuses)
         else:
-            title = "Выбор класса"
+            title = "Чем держишься против тьмы? — класс"
             options = self.classes
             index = self.class_index
             detail = self.selected_class.description
@@ -99,26 +96,28 @@ class CharacterCreateScene(Scene):
                 f"Атака: {ABILITY_LABELS.get(self.selected_class.attack_ability, self.selected_class.attack_ability)}"
             )
 
+        surface.blit(title_font.render(title, True, config.COLOR_TEXT), (64, 40))
         surface.blit(
-            title_font.render(title, True, (230, 230, 240)),
-            (64, 48),
-        )
-        surface.blit(
-            small.render("←→ / WASD — выбор · 1-3 — сразу · Enter — далее · Esc — назад", True, (140, 140, 160)),
-            (64, 92),
+            small.render(
+                "Чужак, затянутый в Баровию. ←→ / WASD · 1-3 · Enter · Esc",
+                True,
+                config.COLOR_MUTED,
+            ),
+            (64, 84),
         )
 
-        y = 150
+        y = 140
         for i, option in enumerate(options):
             selected = i == index
             prefix = ">" if selected else " "
-            color = (255, 220, 120) if selected else (180, 180, 195)
-            label = f"{prefix} {i + 1}. {option.name}"
-            surface.blit(body.render(label, True, color), (80, y))
+            color = config.COLOR_ACCENT if selected else config.COLOR_MUTED
+            if selected:
+                color = (220, 180, 120)
+            surface.blit(body.render(f"{prefix} {i + 1}. {option.name}", True, color), (80, y))
             y += 36
 
-        surface.blit(body.render(detail, True, (200, 200, 210)), (64, 320))
-        surface.blit(small.render(bonus_text, True, (160, 190, 160)), (64, 360))
+        surface.blit(body.render(detail, True, config.COLOR_TEXT), (64, 310))
+        surface.blit(small.render(bonus_text, True, (150, 170, 150)), (64, 350))
 
         if self.step == 1:
             preview = build_from_defs(self.selected_race, self.selected_class)
@@ -126,16 +125,15 @@ class CharacterCreateScene(Scene):
             score_line = "  ".join(
                 f"{ABILITY_LABELS[k]} {scores[k]}" for k in ("str", "dex", "con", "int", "wis", "cha")
             )
-            surface.blit(small.render(f"Превью: {preview.summary_line()}", True, (170, 200, 230)), (64, 420))
-            surface.blit(small.render(score_line, True, (150, 160, 180)), (64, 450))
+            surface.blit(
+                small.render(f"Превью: {preview.summary_line()}", True, (170, 190, 210)),
+                (64, 410),
+            )
+            surface.blit(small.render(score_line, True, config.COLOR_MUTED), (64, 440))
 
     @staticmethod
     def _format_bonuses(bonuses: dict[str, int]) -> str:
         if not bonuses:
             return "Бонусы: —"
-        parts = [
-            f"{ABILITY_LABELS.get(key, key)} +{value}"
-            for key, value in bonuses.items()
-            if value
-        ]
+        parts = [f"{ABILITY_LABELS.get(k, k)} +{v}" for k, v in bonuses.items() if v]
         return "Бонусы: " + ", ".join(parts)

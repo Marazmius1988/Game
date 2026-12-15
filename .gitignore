@@ -33,3 +33,7 @@ htmlcov/
 saves/*.sav
 !saves/.gitkeep
 config.local.*
+
+# Do not commit adventure PDFs / copyrighted source scans
+*.pdf
+.tmp_*

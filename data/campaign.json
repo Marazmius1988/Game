@@ -1,0 +1,65 @@
+{
+  "id": "curse_of_strahd",
+  "title": "Проклятье Страда",
+  "setting": "Баровия (Домен Ужаса)",
+  "tone": "gothic_horror",
+  "level_range": [1, 10],
+  "party_size_note": "оригинал 4–6; этот прототип — один герой",
+  "hooks": [
+    {
+      "id": "creeping_mist",
+      "name": "Ползучий туман",
+      "summary": "Туман накрывает дорогу и переносит героя в Баровию.",
+      "default": true
+    },
+    {
+      "id": "plea_for_help",
+      "name": "Мольба о помощи",
+      "summary": "Посланник передаёт письмо с просьбой о помощи; затем — туманы."
+    },
+    {
+      "id": "mysterious_visitors",
+      "name": "Таинственные посетители",
+      "summary": "Гостеприимство Вистани у костра; пробуждение уже в Баровии."
+    }
+  ],
+  "start": {
+    "hook_id": "creeping_mist",
+    "location_id": "village_barovia",
+    "optional_prologue_id": "death_house",
+    "use_prologue": false
+  },
+  "milestones": [
+    { "id": "arrive_barovia", "label": "Прибытие в деревню Баровия", "level_to": 1 },
+    { "id": "find_tome", "label": "Найти Том Страда", "level_to": null, "grants_level": true },
+    { "id": "find_sunsword", "label": "Найти Солнечный меч", "grants_level": true },
+    { "id": "find_ravenkind", "label": "Найти Святой символ Равенкинд", "grants_level": true },
+    { "id": "defeat_area_villain", "label": "Победа над ключевым злодеем области", "grants_level": true },
+    { "id": "story_goal", "label": "Значимая сюжетная цель области", "grants_level": true }
+  ],
+  "artifacts": [
+    { "id": "tome_of_strahd", "name": "Том Страда", "role": "secrets" },
+    { "id": "sunsword", "name": "Солнечный меч", "role": "weapon_vs_undead" },
+    { "id": "holy_symbol_ravenkind", "name": "Святой символ Равенкинд", "role": "holy" }
+  ],
+  "factions_or_forces": [
+    { "id": "strahd", "name": "Страд фон Зарович", "role": "darklord" },
+    { "id": "vistani", "name": "Вистани", "role": "travelers_oracles" },
+    { "id": "barovians", "name": "Жители Баровии", "role": "civilians" }
+  ],
+  "tarokka": {
+    "enabled": true,
+    "status": "stub",
+    "note": "Гадание задаёт места артефактов и союзника; реализация позже."
+  },
+  "barovia_rules": {
+    "mists_block_escape": true,
+    "sunlight_weak": true,
+    "milestone_leveling": true,
+    "magic_alterations": {
+      "status": "planned",
+      "summary": "В Баровии часть магии работает иначе (прорицание/телепортация ограничены) — см. главу «Земли Баровии» в модуле; в коде флаги появятся вместе с заклинаниями."
+    }
+  },
+  "copyright_note": "Структура кампании вдохновлена официальным приключением Curse of Strahd (Wizards of the Coast). В репозиторий не копируется текст модуля. Личный некоммерческий прототип."
+}
