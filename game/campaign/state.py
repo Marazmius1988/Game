@@ -18,11 +18,15 @@ class CampaignState:
     @classmethod
     def new_game(cls) -> "CampaignState":
         camp = load_campaign()
+        in_village = camp.start_location_id == "village_barovia"
         return cls(
             campaign=camp,
             location_id=camp.start_location_id,
             hook_id=camp.start_hook_id,
-            flags={"arrived_barovia": True},
+            flags={
+                "arrived_barovia": in_village,
+                "prologue_active": bool(camp.use_prologue and not in_village),
+            },
         )
 
     @property

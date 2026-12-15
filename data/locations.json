@@ -6,17 +6,17 @@
       "chapter": 3,
       "level_band": [1, 3],
       "map_id": "village_barovia",
-      "tags": ["settlement", "start"],
-      "summary": "Мрачная деревня в тени замка. Стартовая область MVP."
+      "tags": ["settlement"],
+      "summary": "Мрачная деревня в тени замка. Сюда ведёт дорога после Дома смерти."
     },
     {
       "id": "death_house",
       "name": "Дом смерти",
       "chapter": "appendix_b",
       "level_band": [1, 2],
-      "map_id": null,
-      "tags": ["dungeon", "optional_prologue"],
-      "summary": "Опциональный пролог для 1 уровня. Пока не реализован."
+      "map_id": "death_house",
+      "tags": ["dungeon", "optional_prologue", "start"],
+      "summary": "Особняк семьи Дёрст на краю тумана. Пролог: Роза, Торн и тайна дома."
     },
     {
       "id": "vallaki",

@@ -28,13 +28,14 @@ CHAR_TILE = {
 @dataclass(frozen=True)
 class InteriorObject:
     id: str
-    kind: str  # npc | item | prop | hazard
+    kind: str  # npc | item | prop | hazard | portal
     name: str
     x: int
     y: int
     item_id: str = ""
     examine: str = ""
     blocks: bool = False
+    portal_to: str = ""
 
 
 @dataclass
@@ -319,6 +320,9 @@ def all_interiors() -> dict[str, InteriorMap]:
         "zombie_house_n": _zombie("zombie_house_n", "Заражённый дом (север)", variant=1),
         "zombie_house_e": _zombie("zombie_house_e", "Заражённый дом (восток)", variant=2),
     }
+    from game.world.death_house import death_house_interiors
+
+    data.update(death_house_interiors())
     return data
 
 
@@ -368,7 +372,7 @@ def _zombie(id: str, name: str, variant: int) -> InteriorMap:
                 x=zombie_pos[variant][0],
                 y=zombie_pos[variant][1],
                 blocks=True,
-                examine="Труп шевелится. Вонь смерти. Бой пока заглушка — лучше выйти.",
+                examine="Труп шевелится. Вонь смерти. Он уже идёт на вас.",
             ),
             _obj(
                 id=f"rot_{variant}",
@@ -395,7 +399,7 @@ def get_interior(interior_id: str) -> InteriorMap:
         style=base.style,
         width=base.width,
         height=base.height,
-        tiles=base.tiles,
+        tiles=[list(row) for row in base.tiles],
         spawn=base.spawn,
         objects=list(base.objects),
         building_id=base.building_id,

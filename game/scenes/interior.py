@@ -1,4 +1,4 @@
-"""Inside a building: walk, examine objects, exit via door or Esc."""
+"""Inside a building: walk, talk to NPCs, examine, exit."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import pygame
 
 from game import config
 from game.entities.player import Player
+from game.gameplay.dialogue import dialogue_id_for_npc
+from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gfx.fonts import get_font
 from game.scenes.base import Scene
 from game.world.interior import InteriorMap, get_interior
@@ -27,14 +29,26 @@ class InteriorScene(Scene):
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD — ходить · E — осмотреть · у двери E/Esc — выйти",
+            "WASD · E — говорить/осмотреть/бой · F — напасть · J — журнал · Esc — выйти",
             True,
             config.COLOR_MUTED,
         )
         self._msg = ""
         self._msg_timer = 0.0
         self._cache: dict[str, pygame.Surface] = {}
+        self._show_journal = False
+        self._pending_combat: str | None = None
         self._update_camera()
+        refresh_narrator(
+            self.world.party,
+            location_id=self.world.campaign.location_id,
+            interior_id=self.interior.id,
+        )
+        from game.gameplay.encounters import ambush_for_interior
+
+        ambush = ambush_for_interior(self.interior.id, self.world.party)
+        if ambush is not None:
+            self._pending_combat = ambush.id
 
     def _label(self, text: str, color) -> pygame.Surface:
         key = f"{text}|{color}"
@@ -57,7 +71,6 @@ class InteriorScene(Scene):
         )
 
     def _exit_to_world(self) -> "WorldScene":
-        # Place player just outside the building footprint (south of door)
         b = next((x for x in self.world.map.buildings if x.id == self.interior.building_id), None)
         if b is not None:
             self.world.player.x = (b.x + b.w / 2) * config.TILE_SIZE
@@ -67,34 +80,147 @@ class InteriorScene(Scene):
         self.world._status_timer = 2.0
         return self.world
 
+    def _start_combat(self, encounter_id: str) -> Scene:
+        from game.gameplay.encounters import ENCOUNTERS
+        from game.scenes.combat_scene import CombatScene
+
+        return CombatScene(self, ENCOUNTERS[encounter_id])
+
+    def _maybe_house_wrath_on_exit(self) -> Optional[Scene]:
+        """After the ritual, the house lashes out once when leaving floor 1."""
+        party = self.world.party
+        if self.interior.id != "dh_floor1":
+            return None
+        if not party.flag("death_house_ritual_seen"):
+            return None
+        if party.flag("cleared_house_wrath"):
+            return None
+        return self._start_combat("house_wrath")
+
     def _examine(self) -> Optional[Scene]:
+        from game.gameplay.encounters import encounter_for_hazard
+
         tx, ty = self._tile()
         if self.interior.is_exit(tx, ty):
+            wrath = self._maybe_house_wrath_on_exit()
+            if wrath is not None:
+                return wrath
             return self._exit_to_world()
         obj = self.interior.object_at(tx, ty, radius=1)
         if obj is None:
             self._msg = "Пусто."
             self._msg_timer = 1.5
             return None
+        if obj.portal_to:
+            if self.interior.id == "dh_floor1" and obj.portal_to == "dh_basement":
+                self.world.party.quests.set_stage("death_house", 2)
+            nxt = InteriorScene(self.world, obj.portal_to)
+            nxt.player.sheet = self.player.sheet
+            return nxt
+        if obj.kind == "hazard":
+            spec = encounter_for_hazard(obj.id)
+            if spec is not None:
+                if self.world.party.flag(spec.clear_flag):
+                    self._msg = "Здесь уже никого нет. Только следы боя."
+                    self._msg_timer = 2.5
+                    return None
+                return self._start_combat(spec.id)
+        if obj.kind == "npc" and dialogue_id_for_npc(obj.id):
+            from game.scenes.dialogue_ui import DialogueScene
+
+            return DialogueScene(self, obj.id)
+        if obj.kind == "item" and obj.item_id:
+            ok, msg = self.world.party.inventory.add(obj.item_id, 1)
+            self._msg = msg
+            self._msg_timer = 3.5
+            if ok and obj.item_id == "durst_journal":
+                self.world.party.set_flag("read_durst_journal")
+                self.world.party.quests.set_stage("death_house", 2)
+            elif ok and obj.item_id == "rose_ribbon":
+                self.world.party.set_flag("found_children_truth")
+                self.world.party.quests.set_stage("death_house", 2)
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
+        # Examining key story props advances understanding
+        if obj.id == "children_remains":
+            self.world.party.set_flag("found_children_truth")
+            self.world.party.quests.set_stage("death_house", 2)
+        if obj.id == "walter_secret":
+            self.world.party.set_flag("learned_walter_secret")
+        refresh_narrator(
+            self.world.party,
+            location_id=self.world.campaign.location_id,
+            interior_id=self.interior.id,
+        )
         self._msg = obj.examine or obj.name
         self._msg_timer = 5.0
         return None
+
+    def _try_assault(self) -> Optional[Scene]:
+        from game.gameplay.encounters import (
+            assault_encounter_for_npc,
+            is_plot_critical,
+        )
+
+        tx, ty = self._tile()
+        obj = self.interior.object_at(tx, ty, radius=1)
+        if obj is None or obj.kind != "npc":
+            self._msg = "Рядом никого, на кого можно напасть."
+            self._msg_timer = 2.0
+            return None
+        if is_plot_critical(obj.id):
+            self._msg = f"{obj.name} важен для сюжета — нападать нельзя."
+            self._msg_timer = 3.0
+            return None
+        spec = assault_encounter_for_npc(obj.id)
+        if spec is None:
+            self._msg = f"{obj.name} не желает драки (или бой ещё не готов)."
+            self._msg_timer = 2.5
+            return None
+        if self.world.party.flag(spec.clear_flag):
+            self._msg = f"{obj.name} уже не встанет."
+            self._msg_timer = 2.0
+            return None
+        return self._start_combat(spec.id)
 
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
             if event.type != pygame.KEYDOWN:
                 continue
+            if event.key == pygame.K_j:
+                self._show_journal = not self._show_journal
+                continue
+            if self._show_journal:
+                if event.key == pygame.K_ESCAPE:
+                    self._show_journal = False
+                continue
             if event.key == pygame.K_ESCAPE:
+                wrath = self._maybe_house_wrath_on_exit()
+                if wrath is not None:
+                    return wrath
                 return self._exit_to_world()
             if event.key == pygame.K_e:
                 return self._examine()
+            if event.key == pygame.K_f:
+                return self._try_assault()
         return None
 
     def update(self, dt: float) -> Optional[Scene]:
+        if self._pending_combat:
+            enc_id = self._pending_combat
+            self._pending_combat = None
+            return self._start_combat(enc_id)
+        if self._show_journal:
+            return None
         dt = min(dt, 1.0 / 20.0)
         keys = pygame.key.get_pressed()
-        self.player.update(dt, keys, self.interior)  # type: ignore[arg-type]
+        self.player.update(dt, keys, self.interior)
         self._update_camera()
+        tick_narrator(self.world.party, dt)
         if self._msg_timer > 0:
             self._msg_timer = max(0.0, self._msg_timer - dt)
             if self._msg_timer <= 0:
@@ -107,14 +233,54 @@ class InteriorScene(Scene):
         self.player.draw(surface, self.camera_x, self.camera_y)
 
         surface.blit(self._hint, (12, 12))
+        inv = self.world.party.inventory.summary_line()
+        surface.blit(self._label(inv, (180, 180, 160)), (12, surface.get_height() - 118))
+
         tx, ty = self._tile()
         obj = self.interior.object_at(tx, ty, radius=1)
         if self.interior.is_exit(tx, ty):
             surface.blit(self._label("E — выйти на улицу", (180, 200, 160)), (12, 36))
         elif obj is not None:
-            surface.blit(self._label(f"E — {obj.name}", (180, 160, 120)), (12, 36))
+            if obj.portal_to:
+                verb = "подняться/спуститься"
+            elif obj.kind == "npc":
+                verb = "говорить (F — напасть)"
+            elif obj.kind == "hazard":
+                verb = "бой"
+            elif obj.kind == "item":
+                verb = "взять"
+            else:
+                verb = "осмотреть"
+            surface.blit(self._label(f"E — {verb}: {obj.name}", (180, 160, 120)), (12, 36))
 
         if self._msg:
-            # wrap-ish: single line truncated
             text = self._msg if len(self._msg) < 110 else self._msg[:107] + "…"
             surface.blit(self._label(text, (230, 210, 170)), (12, 60))
+
+        draw_gm_bar(surface, self.world.party)
+
+        if self._show_journal:
+            self._draw_journal(surface)
+
+    def _draw_journal(self, surface: pygame.Surface) -> None:
+        panel = pygame.Surface((560, 420), pygame.SRCALPHA)
+        panel.fill((8, 10, 16, 240))
+        surface.blit(panel, (100, 80))
+        surface.blit(self._label("Журнал заданий", config.COLOR_ACCENT), (120, 100))
+        y = 140
+        lines = self.world.party.quests.lines()
+        if not lines:
+            surface.blit(self._label("Пока нет заданий.", config.COLOR_MUTED), (120, y))
+        for line in lines:
+            surface.blit(self._label(line[:70], config.COLOR_TEXT), (120, y))
+            y += 24
+        y += 12
+        surface.blit(self._label("Инвентарь:", (200, 180, 120)), (120, y))
+        y += 24
+        for item_id, qty in self.world.party.inventory.stacks.items():
+            from game.gameplay.items_catalog import get_item
+
+            it = get_item(item_id)
+            surface.blit(self._label(f"- {it.name} x{qty}", config.COLOR_MUTED), (120, y))
+            y += 22
+        surface.blit(self._label("J/Esc — закрыть", config.COLOR_MUTED), (120, 460))

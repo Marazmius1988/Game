@@ -30,7 +30,9 @@ def test_all_story_and_zombie_interiors_exist():
 def test_interiors_have_unique_styles_and_exits():
     styles = {}
     for iid, interior in all_interiors().items():
-        assert any(2 in row for row in interior.tiles), f"no exit door in {iid}"
+        has_door = any(2 in row for row in interior.tiles)
+        has_portal = any(o.portal_to for o in interior.objects)
+        assert has_door or has_portal, f"no exit door/portal in {iid}"
         styles[iid] = interior.style
         # spawn not in wall
         sx, sy = interior.spawn
@@ -38,6 +40,7 @@ def test_interiors_have_unique_styles_and_exits():
     assert styles["blood_of_vine"] == "tavern"
     assert styles["church"] == "church"
     assert styles["bildrath"] == "shop"
+    assert styles["dh_floor1"] == "death_house"
     story = ("bildrath", "blood_of_vine", "mad_mary", "burgomaster", "church", "cemetery")
     assert len({styles[i] for i in story}) == 6
 

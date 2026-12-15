@@ -1,4 +1,4 @@
-"""Overworld: Village of Barovia (start of Curse of Strahd adaptation)."""
+"""Overworld: Death House grounds or Village of Barovia."""
 
 from __future__ import annotations
 
@@ -7,18 +7,22 @@ from typing import Optional, Sequence
 import pygame
 
 from game import config
-from game.campaign import CampaignState
+from game.campaign import CampaignState, get_location
 from game.characters.stats import CharacterSheet
 from game.entities.player import Player
+from game.gameplay.dialogue import dialogue_id_for_npc
+from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
+from game.gameplay.party import PartyState
 from game.gfx.fonts import get_font
 from game.scenes.base import Scene
 from game.world.interior import has_interior
-from game.world.map import Building, TileMap
+from game.world.map import Building, MapNpc, TileMap
 
 
 class WorldScene(Scene):
-    def __init__(self, sheet: CharacterSheet | None = None) -> None:
+    def __init__(self, sheet: CharacterSheet | None = None, *, party: PartyState | None = None) -> None:
         self.campaign = CampaignState.new_game()
+        self.party = party or PartyState()
         loc = self.campaign.location
         map_id = loc.map_id or "village_barovia"
         self.map = TileMap.load(map_id)
@@ -29,7 +33,7 @@ class WorldScene(Scene):
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD — ходить · E — войти · Esc — меню",
+            "WASD — ходить · E — войти/говорить · F — напасть · J — журнал · Esc — пауза",
             True,
             config.COLOR_MUTED,
         )
@@ -44,7 +48,54 @@ class WorldScene(Scene):
         self._vignette: pygame.Surface | None = None
         self._status_msg = ""
         self._status_timer = 0.0
+        self._show_journal = False
         self._update_camera()
+        self._refresh_gm()
+
+    @classmethod
+    def from_save(cls, data: dict) -> "WorldScene":
+        world = cls(sheet=data["sheet"], party=data["party"])
+        world.campaign = data["campaign"]
+        map_id = data.get("map_id") or world.campaign.location.map_id or "village_barovia"
+        world.map = TileMap.load(map_id)
+        world.map.ensure_baked()
+        world.player.x = float(data["player_x"])
+        world.player.y = float(data["player_y"])
+        world._campaign_line = world._font.render(
+            world.campaign.summary_line(), True, config.COLOR_TEXT
+        )
+        world._update_camera()
+        world._refresh_gm()
+        return world
+
+    def _refresh_gm(self) -> None:
+        refresh_narrator(
+            self.party,
+            location_id=self.campaign.location_id,
+            interior_id="",
+        )
+
+    def travel_to_location(self, location_id: str) -> "WorldScene":
+        loc = get_location(location_id)
+        self.campaign.location_id = location_id
+        self.campaign.flags["prologue_done"] = True
+        self.campaign.flags["arrived_barovia"] = True
+        self.party.set_flag("prologue_done")
+        self.party.set_flag("arrived_barovia")
+        map_id = loc.map_id or location_id
+        self.map = TileMap.load(map_id)
+        self.map.ensure_baked()
+        spawn_x, spawn_y = self.map.player_spawn_pixels()
+        self.player.x = spawn_x
+        self.player.y = spawn_y
+        self._campaign_line = self._font.render(
+            self.campaign.summary_line(), True, config.COLOR_TEXT
+        )
+        self._status_msg = f"Туман редеет… Впереди — {loc.name}."
+        self._status_timer = 4.0
+        self._update_camera()
+        self._refresh_gm()
+        return self
 
     def _get_vignette(self, size: tuple[int, int]) -> pygame.Surface:
         if self._vignette is None or self._vignette.get_size() != size:
@@ -60,16 +111,72 @@ class WorldScene(Scene):
             cache[key] = cached
         return cached
 
+    def _tile(self) -> tuple[int, int]:
+        return (
+            int(self.player.x // config.TILE_SIZE),
+            int(self.player.y // config.TILE_SIZE),
+        )
+
     def _nearby_building(self) -> Building | None:
-        px = int(self.player.x // config.TILE_SIZE)
-        py = int(self.player.y // config.TILE_SIZE)
+        px, py = self._tile()
         return self.map.building_at(px, py, interactive_only=True)
 
+    def _nearby_npc(self) -> MapNpc | None:
+        px, py = self._tile()
+        return self.map.npc_at(px, py, radius=1)
+
+    def _try_assault(self) -> Optional[Scene]:
+        from game.gameplay.encounters import (
+            ENCOUNTERS,
+            assault_encounter_for_npc,
+            is_plot_critical,
+        )
+        from game.scenes.combat_scene import CombatScene
+
+        npc = self._nearby_npc()
+        if npc is None:
+            self._status_msg = "Рядом никого, на кого можно напасть."
+            self._status_timer = 2.0
+            return None
+        if is_plot_critical(npc.id):
+            self._status_msg = f"{npc.name} важен для сюжета — нападать нельзя."
+            self._status_timer = 3.0
+            return None
+        spec = assault_encounter_for_npc(npc.id)
+        if spec is None:
+            self._status_msg = f"С {npc.name} драться не получится."
+            self._status_timer = 2.5
+            return None
+        if self.party.flag(spec.clear_flag):
+            self._status_msg = f"{npc.name} уже повержен."
+            self._status_timer = 2.0
+            return None
+        return CombatScene(self, ENCOUNTERS[spec.id])
+
     def _interact(self) -> Optional[Scene]:
+        npc = self._nearby_npc()
+        if npc is not None and dialogue_id_for_npc(npc.id):
+            from game.scenes.dialogue_ui import DialogueScene
+
+            return DialogueScene(self, npc.id)
+        if npc is not None:
+            self._status_msg = npc.examine or npc.name
+            self._status_timer = 3.0
+            return None
+
         building = self._nearby_building()
         if building is None:
             self._status_msg = "Здесь не к чему подойти."
             self._status_timer = 2.0
+            return None
+        # Optional: require speaking to children before entering
+        if (
+            building.id == "death_house_manor"
+            and not self.party.flag("death_house_invited")
+            and not self.party.quests.is_done("death_house")
+        ):
+            self._status_msg = "Дети на тропе зовут вас. Сначала поговорите с ними."
+            self._status_timer = 3.5
             return None
         interior_id = building.interior_id or building.id
         if has_interior(interior_id):
@@ -93,24 +200,35 @@ class WorldScene(Scene):
         for event in events:
             if event.type != pygame.KEYDOWN:
                 continue
+            if event.key == pygame.K_j:
+                self._show_journal = not self._show_journal
+                continue
+            if self._show_journal:
+                if event.key == pygame.K_ESCAPE:
+                    self._show_journal = False
+                continue
             if event.key == pygame.K_ESCAPE:
-                from game.scenes.boot import BootScene
+                from game.scenes.pause import PauseScene
 
-                return BootScene()
+                return PauseScene(self)
             if event.key == pygame.K_e:
                 return self._interact()
+            if event.key == pygame.K_f:
+                return self._try_assault()
         return None
 
     def update(self, dt: float) -> Optional[Scene]:
+        if self._show_journal:
+            return None
         dt = min(dt, 1.0 / 20.0)
         keys = pygame.key.get_pressed()
         self.player.update(dt, keys, self.map)
         self._update_camera()
+        tick_narrator(self.party, dt)
         if self._status_timer > 0:
             self._status_timer = max(0.0, self._status_timer - dt)
             if self._status_timer <= 0:
                 self._status_msg = ""
-        # refresh sheet HUD if needed
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -125,9 +243,19 @@ class WorldScene(Scene):
         )
         surface.blit(self._sheet_line, (12, 34))
         surface.blit(self._hint, (12, 56))
+        surface.blit(
+            self._label(self._poi_cache, self.party.inventory.summary_line(), (180, 180, 160)),
+            (12, surface.get_height() - 118),
+        )
 
+        npc = self._nearby_npc()
         building = self._nearby_building()
-        if building is not None:
+        if npc is not None:
+            surface.blit(
+                self._label(self._poi_cache, f"E — говорить: {npc.name}", (180, 160, 120)),
+                (12, 80),
+            )
+        elif building is not None:
             prompt = f"E — войти: {building.name}"
             if building.chapter_area:
                 prompt = f"E — войти [{building.chapter_area}] {building.name}"
@@ -138,3 +266,43 @@ class WorldScene(Scene):
                 self._label(self._msg_cache, self._status_msg, (220, 200, 160)),
                 (12, 104),
             )
+
+        draw_gm_bar(surface, self.party)
+
+        if self._show_journal:
+            self._draw_journal(surface)
+
+    def _draw_journal(self, surface: pygame.Surface) -> None:
+        panel = pygame.Surface((560, 420), pygame.SRCALPHA)
+        panel.fill((8, 10, 16, 240))
+        surface.blit(panel, (100, 80))
+        surface.blit(self._label(self._poi_cache, "Журнал заданий", config.COLOR_ACCENT), (120, 100))
+        y = 140
+        lines = self.party.quests.lines()
+        if not lines:
+            surface.blit(
+                self._label(self._poi_cache, "Пока нет заданий.", config.COLOR_MUTED),
+                (120, y),
+            )
+        for line in lines:
+            surface.blit(
+                self._label(self._poi_cache, line[:70], config.COLOR_TEXT),
+                (120, y),
+            )
+            y += 24
+        y += 12
+        surface.blit(self._label(self._poi_cache, "Инвентарь:", (200, 180, 120)), (120, y))
+        y += 24
+        from game.gameplay.items_catalog import get_item
+
+        for item_id, qty in self.party.inventory.stacks.items():
+            it = get_item(item_id)
+            surface.blit(
+                self._label(self._poi_cache, f"- {it.name} x{qty}", config.COLOR_MUTED),
+                (120, y),
+            )
+            y += 22
+        surface.blit(
+            self._label(self._poi_cache, "J/Esc — закрыть", config.COLOR_MUTED),
+            (120, 460),
+        )

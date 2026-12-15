@@ -6,6 +6,8 @@
       "type": "weapon",
       "damage": "1d6",
       "ability": "str",
+      "cost_gp": 10,
+      "unique": false,
       "notes": "Стартовое оружие"
     },
     {
@@ -14,21 +16,30 @@
       "type": "armor",
       "ac_base": 11,
       "ac_ability": "dex",
-      "notes": "AC = 11 + DEX"
+      "cost_gp": 10,
+      "price_multiplier": 10,
+      "unique": false,
+      "notes": "У Бильдрата ×10 (список ≤25 зм)"
     },
     {
       "id": "barovian_wine_cup",
       "name": "Бокал баровийского вина",
       "type": "consumable",
       "cost_cp": 1,
-      "notes": "В таверне Арик продаёт маленький бокал за 1 мм (MVP: осмотр)"
+      "infinite_stock": true,
+      "consumable": true,
+      "unique": false,
+      "notes": "Арик: маленький бокал за 1 мм, запас бесконечен"
     },
     {
       "id": "barovian_wine_jug",
       "name": "Кувшин баровийского вина",
       "type": "consumable",
       "cost_sp": 1,
-      "notes": "Кувшин вина в таверне — 1 см"
+      "infinite_stock": true,
+      "consumable": true,
+      "unique": false,
+      "notes": "Арик: кувшин за 1 см, запас бесконечен"
     },
     {
       "id": "shop_torch",
@@ -36,8 +47,8 @@
       "type": "gear",
       "cost_gp": 0.1,
       "price_multiplier": 10,
-      "max_list_gp": 25,
-      "notes": "Лавка Бильдрата: цена ×10 от списка PHB, только товары ≤25 зм"
+      "unique": false,
+      "notes": "Лавка Бильдрата ×10"
     },
     {
       "id": "shop_rope",
@@ -45,8 +56,8 @@
       "type": "gear",
       "cost_gp": 1,
       "price_multiplier": 10,
-      "max_list_gp": 25,
-      "notes": "Лавка Бильдрата: ×10, без торга"
+      "unique": false,
+      "notes": "Лавка Бильдрата ×10, без торга"
     },
     {
       "id": "shop_rations",
@@ -54,54 +65,78 @@
       "type": "gear",
       "cost_gp": 0.5,
       "price_multiplier": 10,
-      "max_list_gp": 25,
-      "notes": "Лавка Бильдрата"
+      "consumable": true,
+      "unique": false,
+      "notes": "Еда у Бильдрата; конечный запас на складе"
     },
     {
       "id": "blinsky_doll",
       "name": "Сломанная кукла Блинского",
       "type": "story",
+      "unique": true,
       "tags": ["gertruda", "blinsky"],
-      "notes": "Кукла из мешковины со злобным взглядом; бирка: «Нет веселья без Блинского!»"
+      "notes": "Уникальный сюжетный предмет; бирка «Нет веселья без Блинского!»"
     },
     {
       "id": "morninglord_symbol",
       "name": "Деревянный символ Утреннего Владыки",
       "type": "holy_symbol",
+      "unique": true,
       "tags": ["morninglord"],
-      "notes": "Солнечный святой символ; в особняке и церкви"
+      "notes": "Уникальный святой символ (выдаёт Донавич после похорон)"
     },
     {
       "id": "kolyan_coffin",
       "name": "Гроб Коляна Индировича",
       "type": "story",
+      "unique": true,
       "tags": ["burial", "kolyan"],
-      "notes": "Простой деревянный гроб; тело бургомистра ждёт похорон на рассвете"
+      "notes": "Уникально: гроб нельзя получить дважды"
     },
     {
       "id": "wilted_flowers",
       "name": "Увядшие цветы",
       "type": "prop",
-      "notes": "Лежат у гроба в особняке"
+      "unique": false,
+      "notes": "У гроба в особняке"
     },
     {
       "id": "church_hatch_lock",
       "name": "Люк в подвал (цепь и замок)",
       "type": "story",
+      "unique": true,
       "tags": ["doru", "donavich"],
-      "notes": "Тяжёлый люк на цепи; ключ потерян; из подвала доносятся крики Дору"
+      "notes": "Не поднимаемый лут; осмотр/сюжет"
     },
     {
       "id": "oil_lamp",
       "name": "Масляная лампа",
       "type": "gear",
-      "notes": "Горит в спальне Донавича"
+      "unique": false,
+      "notes": "В спальне Донавича"
     },
     {
       "id": "grave_marker",
       "name": "Надгробие",
       "type": "prop",
-      "notes": "Кладбище деревни Баровия"
+      "unique": false,
+      "notes": "Кладбище"
+    },
+    {
+      "id": "durst_journal",
+      "name": "Дневник семьи Дёрст",
+      "type": "story",
+      "unique": true,
+      "tags": ["death_house", "durst", "cult"],
+      "notes": "Уникальный сюжетный предмет: преданность хозяина долины, культ в доме"
+    },
+    {
+      "id": "rose_ribbon",
+      "name": "Выцветшая лента Розы",
+      "type": "story",
+      "unique": true,
+      "tags": ["death_house", "rose"],
+      "notes": "Уникальный сюжетный предмет с чердака Дома смерти"
     }
   ]
 }

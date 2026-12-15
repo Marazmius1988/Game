@@ -24,7 +24,20 @@ LABEL_TYPES = {
     "shop",
     "mad_mary",
     "zombie_house",
+    "death_house",
 }
+
+
+@dataclass(frozen=True)
+class MapNpc:
+    id: str
+    name: str
+    x: int
+    y: int
+    examine: str = ""
+
+    def near(self, tx: int, ty: int, radius: int = 1) -> bool:
+        return abs(self.x - tx) + abs(self.y - ty) <= radius
 
 
 @dataclass(frozen=True)
@@ -72,6 +85,7 @@ class TileMap:
         spawns: dict | None = None,
         pois: list | None = None,
         buildings: list[Building] | None = None,
+        npcs: list[MapNpc] | None = None,
     ) -> None:
         self.map_id = map_id
         self.name = name
@@ -81,6 +95,7 @@ class TileMap:
         self.spawns = spawns or {}
         self.pois = pois or []
         self.buildings = buildings or []
+        self.npcs = npcs or []
         self._building_block = self._build_block_mask()
         self._baked: pygame.Surface | None = None
         self._pixel_w = self.width * config.TILE_SIZE
@@ -120,6 +135,16 @@ class TileMap:
             )
             for item in data.get("buildings", [])
         ]
+        npcs = [
+            MapNpc(
+                id=item["id"],
+                name=item["name"],
+                x=int(item["x"]),
+                y=int(item["y"]),
+                examine=str(item.get("examine", "")),
+            )
+            for item in data.get("npcs", [])
+        ]
         return cls(
             width=width,
             height=height,
@@ -129,6 +154,7 @@ class TileMap:
             spawns=data.get("spawns", {}),
             pois=data.get("pois", []),
             buildings=buildings,
+            npcs=npcs,
         )
 
     @classmethod
@@ -166,6 +192,16 @@ class TileMap:
         matches.sort(key=lambda b: b.w * b.h)
         return matches[0]
 
+    def npc_at(self, tx: int, ty: int, radius: int = 1) -> MapNpc | None:
+        best = None
+        best_d = 99
+        for npc in self.npcs:
+            d = abs(npc.x - tx) + abs(npc.y - ty)
+            if d <= radius and d < best_d:
+                best = npc
+                best_d = d
+        return best
+
     def update(self, dt: float) -> None:
         return
 
@@ -202,6 +238,14 @@ class TileMap:
                     ly = rect.bottom + 2
                 baked.blit(bg, (lx, ly))
                 baked.blit(label, (lx + 4, ly + 2))
+
+        npc_font = get_font("consolas", 11)
+        for npc in self.npcs:
+            px, py = npc.x * ts, npc.y * ts
+            pygame.draw.rect(baked, (90, 150, 200), (px + 8, py + 6, 16, 22))
+            pygame.draw.circle(baked, (230, 200, 170), (px + 16, py + 8), 5)
+            label = npc_font.render(npc.name[:16], True, (235, 230, 220))
+            baked.blit(label, (px - 4, py - 10))
 
         self._baked = baked.convert()
         return self._baked

@@ -1,0 +1,167 @@
+"""Dialogue graph evaluation against PartyState."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from game.gameplay.dialogue_data import DIALOGUES, NPC_DIALOGUE_ID
+from game.gameplay.party import PartyState
+from game.gameplay.quests import QUESTS
+
+
+@dataclass
+class DialogueChoice:
+    text: str
+    next_id: str
+    actions: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class DialogueView:
+    npc_id: str
+    title: str
+    node_id: str
+    text: str
+    choices: list[DialogueChoice]
+    open_shop: str | None = None
+    travel_to: str | None = None
+    ended: bool = False
+    log: list[str] = field(default_factory=list)
+
+
+def dialogue_id_for_npc(npc_object_id: str) -> str | None:
+    return NPC_DIALOGUE_ID.get(npc_object_id)
+
+
+def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
+    if "hide_if_remembered" in choice and party.remembered(npc_id, choice["hide_if_remembered"]):
+        return False
+    if "hide_if_flag" in choice and party.flag(choice["hide_if_flag"]):
+        return False
+    if "hide_if_quest_active" in choice and party.quests.is_active(choice["hide_if_quest_active"]):
+        return False
+    if "hide_if_quest_done" in choice and party.quests.is_done(choice["hide_if_quest_done"]):
+        return False
+    if "require_flag" in choice and not party.flag(choice["require_flag"]):
+        return False
+    if "require_quest_active" in choice and not party.quests.is_active(choice["require_quest_active"]):
+        return False
+    if "require_quest_done" in choice and not party.quests.is_done(choice["require_quest_done"]):
+        return False
+    if "require_item" in choice and not party.inventory.has(choice["require_item"]):
+        return False
+    if "require_remembered" in choice and not party.remembered(npc_id, choice["require_remembered"]):
+        return False
+    return True
+
+
+def _apply_actions(
+    party: PartyState, npc_id: str, actions: list[dict[str, Any]] | None
+) -> tuple[list[str], str | None, str | None]:
+    log: list[str] = []
+    open_shop = None
+    travel_to = None
+    for act in actions or []:
+        op = act.get("op")
+        if op == "remember":
+            party.remember(npc_id, act["topic"])
+        elif op == "set_flag":
+            party.set_flag(act["flag"], bool(act.get("value", True)))
+        elif op == "start_quest":
+            log.append(party.quests.start(act["quest"], int(act.get("stage", 0))))
+        elif op == "set_quest_stage":
+            msg = party.quests.set_stage(act["quest"], int(act["stage"]))
+            if msg:
+                log.append(msg)
+        elif op == "complete_quest":
+            log.append(party.quests.complete(act["quest"]))
+        elif op == "give_item":
+            ok, msg = party.inventory.add(act["item"], int(act.get("qty", 1)))
+            log.append(msg)
+        elif op == "take_item":
+            ok, msg = party.inventory.remove(act["item"], int(act.get("qty", 1)))
+            log.append(msg)
+        elif op == "add_gold":
+            party.inventory.copper += int(act.get("cp", 0))
+            from game.gameplay.items_catalog import format_cp
+
+            log.append(f"Получено: {format_cp(int(act.get('cp', 0)))}.")
+        elif op == "open_shop":
+            open_shop = act["shop"]
+        elif op == "travel":
+            travel_to = act["location"]
+        elif op == "end_prologue":
+            party.set_flag("death_house_escaped")
+            party.set_flag("prologue_done")
+            travel_to = act.get("location", "village_barovia")
+    return [x for x in log if x], open_shop, travel_to
+
+
+def start_dialogue(npc_object_id: str, party: PartyState) -> DialogueView | None:
+    did = dialogue_id_for_npc(npc_object_id)
+    if not did or did not in DIALOGUES:
+        return None
+    data = DIALOGUES[did]
+    return render_node(did, data["start"], party)
+
+
+def render_node(npc_id: str, node_id: str, party: PartyState) -> DialogueView:
+    data = DIALOGUES[npc_id]
+    if node_id == "END":
+        return DialogueView(npc_id, data["title"], node_id, "", [], ended=True)
+    node = data["nodes"][node_id]
+    log, shop, travel = _apply_actions(party, npc_id, node.get("actions"))
+    choices: list[DialogueChoice] = []
+    for ch in node.get("choices", []):
+        if not _visible(ch, party, npc_id):
+            continue
+        choices.append(
+            DialogueChoice(
+                text=ch["text"],
+                next_id=ch.get("next", "END"),
+                actions=list(ch.get("actions", [])),
+            )
+        )
+    return DialogueView(
+        npc_id=npc_id,
+        title=data["title"],
+        node_id=node_id,
+        text=node["text"],
+        choices=choices,
+        open_shop=shop,
+        travel_to=travel,
+        ended=False,
+        log=log,
+    )
+
+
+def choose(view: DialogueView, index: int, party: PartyState) -> DialogueView:
+    if index < 0 or index >= len(view.choices):
+        return view
+    choice = view.choices[index]
+    log, shop, travel = _apply_actions(party, view.npc_id, choice.actions)
+    nxt = choice.next_id
+    if nxt == "END":
+        return DialogueView(
+            view.npc_id,
+            view.title,
+            "END",
+            "",
+            [],
+            open_shop=shop or view.open_shop,
+            travel_to=travel or view.travel_to,
+            ended=True,
+            log=log,
+        )
+    result = render_node(view.npc_id, nxt, party)
+    result.log = log + result.log
+    if shop and not result.open_shop:
+        result.open_shop = shop
+    if travel and not result.travel_to:
+        result.travel_to = travel
+    if view.travel_to and not result.travel_to:
+        result.travel_to = view.travel_to
+    if view.open_shop and not result.open_shop:
+        result.open_shop = view.open_shop
+    return result

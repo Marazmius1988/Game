@@ -27,6 +27,7 @@ def building_surface(building_type: str, tile_w: int, tile_h: int) -> pygame.Sur
         "tavern": _tavern,
         "church": _church,
         "mansion": _mansion,
+        "death_house": _death_house,
         "shop": _shop,
         "mad_mary": _mad_mary,
         "zombie_house": _zombie_house,
@@ -124,6 +125,31 @@ def _church(w: int, h: int, ts: int) -> pygame.Surface:
     pygame.draw.line(surf, (140, 40, 50), (14, h // 3 + 27), (24, h // 3 + 27), 1)
     # steps
     pygame.draw.rect(surf, dark, (w // 3 - 10, h - 4, 26, 3))
+    return surf
+
+
+def _death_house(w: int, h: int, ts: int) -> pygame.Surface:
+    """Durst Death House — tall dark manor, dead ivy, shuttered windows."""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    wall = (58, 48, 52)
+    trim = (28, 22, 26)
+    roof = (32, 26, 30)
+    window = (18, 16, 20)
+    door = (22, 16, 14)
+    ivy = (36, 48, 34)
+    pygame.draw.rect(surf, wall, (4, h // 5, w - 8, h - h // 5 - 2))
+    pygame.draw.polygon(surf, roof, [(2, h // 5 + 10), (w // 2, 2), (w - 2, h // 5 + 10)])
+    pygame.draw.rect(surf, trim, (w - 20, 6, 10, 28))
+    for wx, wy in ((12, h // 3), (28, h // 3), (w - 36, h // 3), (w - 20, h // 3), (14, h // 2 + 8), (w - 30, h // 2 + 8)):
+        if 6 < wx < w - 14:
+            pygame.draw.rect(surf, window, (wx, wy, 10, 12))
+            pygame.draw.rect(surf, trim, (wx, wy, 10, 12), 1)
+            pygame.draw.line(surf, trim, (wx, wy + 6), (wx + 10, wy + 6), 1)
+    pygame.draw.rect(surf, door, (w // 2 - 8, h - 28, 16, 26))
+    pygame.draw.circle(surf, (120, 90, 50), (w // 2 + 4, h - 14), 2)
+    for i in range(0, h - 10, 6):
+        pygame.draw.line(surf, ivy, (6, h // 5 + i), (10, h // 5 + i + 8), 2)
+        pygame.draw.line(surf, ivy, (w - 8, h // 5 + i), (w - 12, h // 5 + i + 8), 2)
     return surf
 
 

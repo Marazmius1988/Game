@@ -77,6 +77,33 @@ STYLES = {
         "furniture": (40, 36, 30),
         "door": (28, 30, 24),
     },
+    "death_house": {
+        "floor": (62, 52, 48),
+        "floor2": (54, 46, 42),
+        "wall": (72, 58, 56),
+        "wall_edge": (36, 28, 28),
+        "carpet": (70, 30, 36),
+        "furniture": (48, 36, 30),
+        "door": (30, 22, 20),
+    },
+    "death_house_attic": {
+        "floor": (70, 60, 48),
+        "floor2": (62, 54, 42),
+        "wall": (80, 68, 52),
+        "wall_edge": (40, 32, 24),
+        "carpet": (90, 70, 40),
+        "furniture": (55, 42, 28),
+        "door": (35, 28, 20),
+    },
+    "death_house_basement": {
+        "floor": (40, 42, 38),
+        "floor2": (34, 36, 32),
+        "wall": (48, 46, 44),
+        "wall_edge": (22, 22, 20),
+        "carpet": (50, 28, 28),
+        "furniture": (70, 70, 68),
+        "door": (28, 26, 24),
+    },
 }
 
 
@@ -145,6 +172,7 @@ def _draw_object(surf, obj: "InteriorObject", style, ts, font) -> None:
         "item": (210, 180, 70),
         "prop": (140, 120, 100),
         "hazard": (160, 50, 50),
+        "portal": (120, 90, 160),
     }
     color = colors.get(obj.kind, (200, 200, 200))
     if obj.kind == "npc":
