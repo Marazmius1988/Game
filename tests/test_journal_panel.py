@@ -52,3 +52,9 @@ def test_pickup_removes_floor_item():
     # Re-enter: cached template still has the item, visit copy filters it out
     again = InteriorScene(world, "dh_floor2")
     assert not any(o.item_id == "durst_journal" for o in again.interior.objects)
+    # Inventory already has item → floor copy is suppressed even without loot flag
+    world2 = WorldScene(sheet=build_character("human", "warrior", name="Test2"))
+    world2.party.inventory.add("rose_ribbon", 1)
+    attic = InteriorScene(world2, "dh_attic")
+    assert not any(o.item_id == "rose_ribbon" for o in attic.interior.objects)
+    assert world2.party.has_looted("dh_attic", "rose_ribbon")

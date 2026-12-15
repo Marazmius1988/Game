@@ -26,11 +26,15 @@ class InteriorScene(Scene):
         self.world = world
         base = get_interior(interior_id)
         # Per-visit copy so pickups do not mutate the global interior cache.
-        kept = [
-            o
-            for o in base.objects
-            if not world.party.has_looted(interior_id, o.id)
-        ]
+        kept = []
+        for o in base.objects:
+            if world.party.has_looted(interior_id, o.id):
+                continue
+            # Already in bags (unique / prior save) → hide and remember as looted
+            if o.kind == "item" and o.item_id and world.party.inventory.has(o.item_id):
+                world.party.mark_looted(interior_id, o.id)
+                continue
+            kept.append(o)
         self.interior: InteriorMap = replace(base, objects=kept, _baked=None)
         self.interior.ensure_baked()
         sx, sy = self.interior.spawn_pixels()
@@ -113,6 +117,11 @@ class InteriorScene(Scene):
         self._msg_timer = 5.0
         return self._start_combat("house_wrath")
 
+    def _remove_floor_item(self, obj) -> None:
+        """Hide pickup visually and for interaction; persist across re-entry."""
+        self.world.party.mark_looted(self.interior.id, obj.id)
+        self.interior.objects = [o for o in self.interior.objects if o.id != obj.id]
+
     def _examine(self) -> Optional[Scene]:
         from game.gameplay.encounters import encounter_for_hazard
 
@@ -147,22 +156,23 @@ class InteriorScene(Scene):
             return DialogueScene(self, obj.id)
         if obj.kind == "item" and obj.item_id:
             ok, msg = self.world.party.inventory.add(obj.item_id, 1)
-            if ok:
-                self.world.party.mark_looted(self.interior.id, obj.id)
-                self.interior.objects = [o for o in self.interior.objects if o.id != obj.id]
-                self.interior._baked = None
-                self.interior.ensure_baked()
-                from game.gameplay.items_catalog import get_item
+            # Always remove from the world once the player owns / already owned it.
+            if ok or self.world.party.inventory.has(obj.item_id):
+                self._remove_floor_item(obj)
+                if ok:
+                    from game.gameplay.items_catalog import get_item
 
-                notes = get_item(obj.item_id).notes.strip()
-                if notes:
-                    msg = f"{msg} {notes}"
-                if obj.item_id == "durst_journal":
-                    self.world.party.set_flag("read_durst_journal")
-                    self.world.party.quests.set_stage("death_house", 2)
-                elif obj.item_id == "rose_ribbon":
-                    self.world.party.set_flag("found_children_truth")
-                    self.world.party.quests.set_stage("death_house", 2)
+                    notes = get_item(obj.item_id).notes.strip()
+                    if notes:
+                        msg = f"{msg} {notes}"
+                    if obj.item_id == "durst_journal":
+                        self.world.party.set_flag("read_durst_journal")
+                        self.world.party.quests.set_stage("death_house", 2)
+                    elif obj.item_id == "rose_ribbon":
+                        self.world.party.set_flag("found_children_truth")
+                        self.world.party.quests.set_stage("death_house", 2)
+                else:
+                    msg = f"{msg} Предмет убран с пола."
             self._msg = msg if len(msg) < 160 else msg[:157] + "…"
             self._msg_timer = 6.0
             refresh_narrator(

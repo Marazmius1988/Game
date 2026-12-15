@@ -151,9 +151,12 @@ def bake_interior(interior: "InteriorMap") -> pygame.Surface:
                 if interior.style == "shop" and (x * 3 + y) % 7 == 0:
                     pygame.draw.line(surf, _shade(base, -12), (rect.left, rect.bottom - 2), (rect.right, rect.bottom - 2), 1)
 
-    # objects
+    # Static props/npcs/portals only — floor pickups are drawn live so they
+    # disappear immediately when taken into inventory.
     font = get_font("consolas", 11)
     for obj in interior.objects:
+        if obj.kind == "item":
+            continue
         _draw_object(surf, obj, style, ts, font)
 
     # title plate
@@ -165,10 +168,33 @@ def bake_interior(interior: "InteriorMap") -> pygame.Surface:
     return surf
 
 
-def _draw_object(surf, obj: "InteriorObject", style, ts, font) -> None:
+def draw_interior_object(
+    surf,
+    obj: "InteriorObject",
+    style,
+    ts,
+    font,
+    *,
+    camera_x: float = 0.0,
+    camera_y: float = 0.0,
+) -> None:
+    """Draw one interior object; optional camera for live overlays."""
+    _draw_object(surf, obj, style, ts, font, camera_x=camera_x, camera_y=camera_y)
+
+
+def _draw_object(
+    surf,
+    obj: "InteriorObject",
+    style,
+    ts,
+    font,
+    *,
+    camera_x: float = 0.0,
+    camera_y: float = 0.0,
+) -> None:
     from game.gfx.character_sprites import blit_character
 
-    px, py = obj.x * ts, obj.y * ts
+    px, py = obj.x * ts - int(camera_x), obj.y * ts - int(camera_y)
     colors = {
         "npc": (90, 150, 200),
         "item": (210, 180, 70),
