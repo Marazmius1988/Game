@@ -16,7 +16,8 @@ from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gameplay.party import PartyState
 from game.gfx.atmosphere import Atmosphere, default_outdoor
 from game.gfx.fonts import get_font
-from game.gfx.hud_panel import blit_panel_lines
+from game.gfx.hud_layout import centered_camera, compute_hud_anchors
+from game.gfx.hud_panel import blit_text_panel
 from game.gfx.party_hud import draw_party_roster
 from game.scenes.base import Scene
 from game.world.interior import has_interior
@@ -196,12 +197,12 @@ class WorldScene(Scene):
         return None
 
     def _update_camera(self) -> None:
-        self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
-        self.camera_y = self.player.y - config.WINDOW_HEIGHT / 2
-        max_x = max(0.0, self.map.width * config.TILE_SIZE - config.WINDOW_WIDTH)
-        max_y = max(0.0, self.map.height * config.TILE_SIZE - config.WINDOW_HEIGHT)
-        self.camera_x = max(0.0, min(self.camera_x, max_x))
-        self.camera_y = max(0.0, min(self.camera_y, max_y))
+        self.camera_x, self.camera_y = centered_camera(
+            self.map.width * config.TILE_SIZE,
+            self.map.height * config.TILE_SIZE,
+            self.player.x,
+            self.player.y,
+        )
 
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
@@ -280,13 +281,22 @@ class WorldScene(Scene):
             surface, camera_x=self.camera_x, camera_y=self.camera_y
         )
         surface.blit(self._get_vignette(surface.get_size()), (0, 0))
-        self._sheet_line = self._font.render(
-            self.player.sheet.summary_line(), True, (210, 200, 170)
+
+        anchors = compute_hud_anchors(
+            self.map.width * config.TILE_SIZE,
+            self.map.height * config.TILE_SIZE,
+            self.camera_x,
+            self.camera_y,
+            window_w=surface.get_width(),
+            window_h=surface.get_height(),
         )
-        hud_lines: list[tuple[pygame.Surface, None]] = [
-            (self._campaign_line, None),
-            (self._sheet_line, None),
-            (self._hint, None),
+        text_lines: list[tuple[str, tuple[int, int, int]]] = [
+            (self.campaign.summary_line(), config.COLOR_TEXT),
+            (self.player.sheet.summary_line(), (210, 200, 170)),
+            (
+                "WASD · E — войти/говорить · F — напасть · J — журнал · Esc — пауза",
+                config.COLOR_MUTED,
+            ),
         ]
         npc = self._nearby_npc()
         building = self._nearby_building()
@@ -298,52 +308,52 @@ class WorldScene(Scene):
                 and not self.party.flag("death_house_escaped")
             ):
                 prompt = "E — Роза: сказать правду и уйти в деревню"
-            hud_lines.append(
-                (self._label(self._poi_cache, prompt, (180, 160, 120)), None)
-            )
+            text_lines.append((prompt, (180, 160, 120)))
         elif building is not None:
             prompt = f"E — войти: {building.name}"
             if building.chapter_area:
                 prompt = f"E — войти [{building.chapter_area}] {building.name}"
-            hud_lines.append(
-                (self._label(self._poi_cache, prompt, (180, 160, 120)), None)
-            )
+            text_lines.append((prompt, (180, 160, 120)))
         elif (
             self.campaign.location_id == "death_house"
             and self.party.flag("death_house_ritual_seen")
             and not self.party.flag("death_house_escaped")
         ):
-            hud_lines.append(
+            text_lines.append(
                 (
-                    self._label(
-                        self._poi_cache,
-                        "Пролог: найдите Розу на тропе и скажите правду — иначе из долины не уйти",
-                        (200, 170, 120),
-                    ),
-                    None,
+                    "Пролог: найдите Розу на тропе и скажите правду — иначе из долины не уйти",
+                    (200, 170, 120),
                 )
             )
         if self._status_msg:
-            hud_lines.append(
-                (self._label(self._msg_cache, self._status_msg, (220, 200, 160)), None)
-            )
-        blit_panel_lines(surface, hud_lines, x=12, y=10)
+            text_lines.append((self._status_msg, (220, 200, 160)))
 
-        draw_party_roster(surface, self.party, self.player.sheet)
-        blit_panel_lines(
+        info_bottom = blit_text_panel(
             surface,
-            [
-                (
-                    self._label(
-                        self._poi_cache,
-                        self.party.inventory.summary_line(),
-                        (180, 180, 160),
-                    ),
-                    None,
-                )
-            ],
-            x=12,
-            y=surface.get_height() - 118,
+            self._font,
+            text_lines,
+            x=anchors.info_x,
+            y=anchors.info_y,
+            max_width=anchors.info_max_width,
+        )
+        roster_y = (
+            info_bottom + 8
+            if anchors.gutter in {"right", "overlay"} and self.party.companions
+            else anchors.roster_y
+        )
+        draw_party_roster(
+            surface,
+            self.party,
+            self.player.sheet,
+            y=roster_y,
+        )
+        blit_text_panel(
+            surface,
+            self._font,
+            [(self.party.inventory.summary_line(), (180, 180, 160))],
+            x=anchors.inv_x,
+            y=anchors.inv_y,
+            max_width=anchors.inv_max_width,
         )
 
         draw_gm_bar(surface, self.party)

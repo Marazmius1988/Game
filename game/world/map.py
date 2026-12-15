@@ -264,13 +264,5 @@ class TileMap:
 
     def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
         baked = self.ensure_baked()
-        src = pygame.Rect(
-            int(camera_x),
-            int(camera_y),
-            surface.get_width(),
-            surface.get_height(),
-        )
-        src = src.clip(baked.get_rect())
-        if src.width <= 0 or src.height <= 0:
-            return
-        surface.blit(baked, (src.x - int(camera_x), src.y - int(camera_y)), src)
+        # Negative camera centers maps smaller than the window (letterbox gutters).
+        surface.blit(baked, (-int(camera_x), -int(camera_y)))
