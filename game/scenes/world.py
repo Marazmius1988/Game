@@ -12,7 +12,7 @@ from game.characters.stats import CharacterSheet
 from game.entities.player import Player
 from game.gfx.fonts import get_font
 from game.scenes.base import Scene
-from game.world.map import TileMap
+from game.world.map import Building, TileMap
 
 
 class WorldScene(Scene):
@@ -21,14 +21,14 @@ class WorldScene(Scene):
         loc = self.campaign.location
         map_id = loc.map_id or "village_barovia"
         self.map = TileMap.load(map_id)
-        self.map.ensure_baked()  # pay cost once on enter, not every frame
+        self.map.ensure_baked()
         spawn_x, spawn_y = self.map.player_spawn_pixels()
         self.player = Player(x=spawn_x, y=spawn_y, sheet=sheet)
         self.camera_x = 0.0
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD — ходить · здания/туман непроходимы · Esc — меню",
+            "WASD — ходить · E — войти/осмотреть · Esc — меню",
             True,
             config.COLOR_MUTED,
         )
@@ -39,7 +39,10 @@ class WorldScene(Scene):
             self.player.sheet.summary_line(), True, (210, 200, 170)
         )
         self._poi_cache: dict[str, pygame.Surface] = {}
+        self._msg_cache: dict[str, pygame.Surface] = {}
         self._vignette: pygame.Surface | None = None
+        self._status_msg = ""
+        self._status_timer = 0.0
         self._update_camera()
 
     def _get_vignette(self, size: tuple[int, int]) -> pygame.Surface:
@@ -49,12 +52,27 @@ class WorldScene(Scene):
             self._vignette = fog
         return self._vignette
 
-    def _poi_label(self, text: str) -> pygame.Surface:
-        cached = self._poi_cache.get(text)
+    def _label(self, cache: dict[str, pygame.Surface], key: str, color) -> pygame.Surface:
+        cached = cache.get(key)
         if cached is None:
-            cached = self._font.render(f"[ ] {text}", True, (180, 160, 120))
-            self._poi_cache[text] = cached
+            cached = self._font.render(key, True, color)
+            cache[key] = cached
         return cached
+
+    def _nearby_building(self) -> Building | None:
+        px = int(self.player.x // config.TILE_SIZE)
+        py = int(self.player.y // config.TILE_SIZE)
+        return self.map.building_at(px, py, interactive_only=True)
+
+    def _interact(self) -> None:
+        building = self._nearby_building()
+        if building is None:
+            self._status_msg = "Здесь не к чему подойти."
+            self._status_timer = 2.0
+            return
+        hint = building.interact_hint or f"{building.name} (скоро)."
+        self._status_msg = hint
+        self._status_timer = 4.5
 
     def _update_camera(self) -> None:
         self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
@@ -66,18 +84,25 @@ class WorldScene(Scene):
 
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if event.type != pygame.KEYDOWN:
+                continue
+            if event.key == pygame.K_ESCAPE:
                 from game.scenes.boot import BootScene
 
                 return BootScene()
+            if event.key == pygame.K_e:
+                self._interact()
         return None
 
     def update(self, dt: float) -> Optional[Scene]:
-        # Clamp after long frames so first steps after hitch aren't huge jumps
         dt = min(dt, 1.0 / 20.0)
         keys = pygame.key.get_pressed()
         self.player.update(dt, keys, self.map)
         self._update_camera()
+        if self._status_timer > 0:
+            self._status_timer = max(0.0, self._status_timer - dt)
+            if self._status_timer <= 0:
+                self._status_msg = ""
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -90,10 +115,15 @@ class WorldScene(Scene):
         surface.blit(self._sheet_line, (12, 34))
         surface.blit(self._hint, (12, 56))
 
-        px = int(self.player.x // config.TILE_SIZE)
-        py = int(self.player.y // config.TILE_SIZE)
-        for poi in self.map.pois:
-            if abs(poi.get("x", 0) - px) <= 2 and abs(poi.get("y", 0) - py) <= 2:
-                name = str(poi.get("name", poi.get("id")))
-                surface.blit(self._poi_label(name), (12, 80))
-                break
+        building = self._nearby_building()
+        if building is not None:
+            prompt = f"E — {building.name}"
+            if building.chapter_area:
+                prompt = f"E — [{building.chapter_area}] {building.name}"
+            surface.blit(self._label(self._poi_cache, prompt, (180, 160, 120)), (12, 80))
+
+        if self._status_msg:
+            surface.blit(
+                self._label(self._msg_cache, self._status_msg, (220, 200, 160)),
+                (12, 104),
+            )

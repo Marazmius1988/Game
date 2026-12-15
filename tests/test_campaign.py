@@ -36,10 +36,14 @@ def test_village_map_loads_and_blocks_fog():
 def test_village_named_buildings():
     tilemap = TileMap.load("village_barovia")
     types = {b.type for b in tilemap.buildings}
-    assert {"tavern", "church", "mansion", "cemetery"} <= types
+    assert {"tavern", "church", "mansion", "cemetery", "shop", "mad_mary", "zombie_house"} <= types
+    areas = {b.chapter_area for b in tilemap.buildings if b.chapter_area}
+    assert areas == {"E1", "E2", "E3", "E4", "E5", "E6"}
     tavern = next(b for b in tilemap.buildings if b.id == "blood_of_vine")
     assert "лозы" in tavern.name.lower() or "виноград" in tavern.name.lower()
-    # tavern footprint is solid; cemetery plot is walkable
     assert tilemap.blocks(tavern.x + 1, tavern.y + 1) is True
     cemetery = next(b for b in tilemap.buildings if b.type == "cemetery")
     assert tilemap.blocks(cemetery.x + 1, cemetery.y + 1) is False
+    zombies = [b for b in tilemap.buildings if "strahd_zombie" in b.tags]
+    assert len(zombies) >= 2
+    assert all(b.interactive for b in zombies)

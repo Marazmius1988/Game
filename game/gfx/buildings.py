@@ -19,7 +19,7 @@ def _shade(c: tuple[int, int, int], d: int) -> tuple[int, int, int]:
     return (max(0, min(255, c[0] + d)), max(0, min(255, c[1] + d)), max(0, min(255, c[2] + d)))
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=64)
 def building_surface(building_type: str, tile_w: int, tile_h: int) -> pygame.Surface:
     ts = config.TILE_SIZE
     w, h = tile_w * ts, tile_h * ts
@@ -27,6 +27,9 @@ def building_surface(building_type: str, tile_w: int, tile_h: int) -> pygame.Sur
         "tavern": _tavern,
         "church": _church,
         "mansion": _mansion,
+        "shop": _shop,
+        "mad_mary": _mad_mary,
+        "zombie_house": _zombie_house,
         "cottage": _cottage,
         "cemetery": _cemetery_plot,
     }
@@ -168,6 +171,83 @@ def _mansion(w: int, h: int, ts: int) -> pygame.Surface:
     # crest plaque
     pygame.draw.rect(surf, trim, (w // 2 - 8, h // 2 + 2, 16, 10))
     pygame.draw.circle(surf, gold, (w // 2, h // 2 + 7), 3)
+    return surf
+
+
+def _shop(w: int, h: int, ts: int) -> pygame.Surface:
+    """Bildrath's Mercantile — shuttered shop with hanging trade sign."""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    wall = (86, 74, 58)
+    timber = (45, 32, 24)
+    roof = (55, 48, 40)
+    shutter = (35, 30, 28)
+    sign = (120, 90, 40)
+
+    pygame.draw.rect(surf, wall, (4, h // 3, w - 8, h - h // 3 - 2))
+    pygame.draw.polygon(surf, roof, [(2, h // 3 + 4), (w // 2, 4), (w - 2, h // 3 + 4)])
+    # heavy shutters (no light — closed shop feel)
+    pygame.draw.rect(surf, shutter, (10, h // 3 + 18, 18, 14))
+    pygame.draw.rect(surf, shutter, (w - 30, h // 3 + 18, 18, 14))
+    pygame.draw.line(surf, timber, (19, h // 3 + 18), (19, h // 3 + 32), 2)
+    pygame.draw.line(surf, timber, (w - 21, h // 3 + 18), (w - 21, h // 3 + 32), 2)
+    # door
+    pygame.draw.rect(surf, timber, (w // 2 - 8, h - 26, 16, 24))
+    # hanging sign "wares"
+    pygame.draw.line(surf, timber, (w - 20, h // 3 - 6), (w - 20, h // 3 + 2), 2)
+    pygame.draw.rect(surf, sign, (w - 34, h // 3, 28, 14))
+    pygame.draw.circle(surf, (180, 150, 60), (w - 20, h // 3 + 7), 3)
+    pygame.draw.rect(surf, timber, (w - 28, h // 3 + 4, 6, 6), 1)
+    # crate by door
+    pygame.draw.rect(surf, (90, 70, 40), (w // 2 - 24, h - 14, 12, 10))
+    pygame.draw.rect(surf, (90, 70, 40), (w // 2 + 12, h - 14, 12, 10))
+    return surf
+
+
+def _mad_mary(w: int, h: int, ts: int) -> pygame.Surface:
+    """Mad Mary's townhouse — boarded two-storey, weeping gloom."""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    wall = (58, 54, 62)
+    roof = (40, 36, 44)
+    board = (48, 38, 28)
+    dark = (20, 18, 22)
+
+    pygame.draw.rect(surf, wall, (4, h // 4, w - 8, h - h // 4 - 2))
+    pygame.draw.polygon(surf, roof, [(2, h // 4 + 6), (w // 2, 2), (w - 2, h // 4 + 6)])
+    # second-floor windows boarded
+    for wx in (10, w // 2 - 6, w - 24):
+        pygame.draw.rect(surf, dark, (wx, h // 3, 14, 12))
+        pygame.draw.line(surf, board, (wx, h // 3), (wx + 14, h // 3 + 12), 2)
+        pygame.draw.line(surf, board, (wx + 14, h // 3), (wx, h // 3 + 12), 2)
+    # ground door barricaded
+    pygame.draw.rect(surf, board, (w // 2 - 10, h - 30, 20, 28))
+    for i in range(4):
+        pygame.draw.line(surf, dark, (w // 2 - 10, h - 28 + i * 7), (w // 2 + 10, h - 28 + i * 7), 1)
+    # broken doll hint on stoop
+    pygame.draw.circle(surf, (160, 140, 120), (w // 2 + 16, h - 8), 3)
+    pygame.draw.line(surf, (120, 40, 50), (w // 2 + 14, h - 6), (w // 2 + 18, h - 4), 1)
+    return surf
+
+
+def _zombie_house(w: int, h: int, ts: int) -> pygame.Surface:
+    """Strahd zombie house — rotten cottage, clawed shutters, death stench cue."""
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    wall = (52, 58, 48)
+    roof = (36, 40, 34)
+    wood = (30, 26, 22)
+    stain = (40, 55, 35)
+
+    pygame.draw.rect(surf, wall, (3, h // 3, w - 6, h - h // 3 - 1))
+    pygame.draw.polygon(surf, roof, [(1, h // 3 + 4), (w // 2, 4), (w - 1, h // 3 + 4)])
+    # moss / rot
+    pygame.draw.ellipse(surf, stain, (6, h - 20, 16, 10))
+    pygame.draw.ellipse(surf, stain, (w - 24, h // 3 + 8, 14, 12))
+    # clawed boarded window
+    pygame.draw.rect(surf, wood, (8, h // 3 + 14, 14, 12))
+    pygame.draw.line(surf, (20, 20, 20), (8, h // 3 + 14), (22, h // 3 + 26), 1)
+    pygame.draw.line(surf, (20, 20, 20), (10, h // 3 + 12), (20, h // 3 + 28), 1)
+    # door ajar crack (danger)
+    pygame.draw.rect(surf, wood, (w // 2 - 6, h - 22, 12, 20))
+    pygame.draw.line(surf, (90, 100, 70), (w // 2 + 5, h - 20), (w // 2 + 5, h - 4), 2)
     return surf
 
 

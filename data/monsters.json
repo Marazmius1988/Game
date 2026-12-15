@@ -22,8 +22,10 @@
       "attack_bonus": 3,
       "damage": "1d6+1",
       "xp": 50,
-      "tags": ["undead", "barovia"]
+      "tags": ["undead", "barovia", "strahd_zombie"],
+      "notes": "MVP-статы; полноценный блок «зомби Страда» — позже"
     },
+
     {
       "id": "barovian_scout",
       "name": "Баровийский страж",

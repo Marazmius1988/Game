@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pygame
@@ -16,6 +16,16 @@ from game.gfx.tiles import TILE_KIND, ground_tile, tree_sprite
 # Collision: fog, trees, and building footprints
 SOLID_TILES = {3, 5}
 
+LABEL_TYPES = {
+    "tavern",
+    "church",
+    "mansion",
+    "cemetery",
+    "shop",
+    "mad_mary",
+    "zombie_house",
+}
+
 
 @dataclass(frozen=True)
 class Building:
@@ -26,9 +36,19 @@ class Building:
     y: int
     w: int
     h: int
+    chapter_area: str = ""
+    interactive: bool = True
+    tags: tuple[str, ...] = field(default_factory=tuple)
+    interact_hint: str = ""
 
     def contains(self, tx: int, ty: int) -> bool:
         return self.x <= tx < self.x + self.w and self.y <= ty < self.y + self.h
+
+    def near(self, tx: int, ty: int, radius: int = 1) -> bool:
+        return (
+            self.x - radius <= tx <= self.x + self.w - 1 + radius
+            and self.y - radius <= ty <= self.y + self.h - 1 + radius
+        )
 
     def pixel_rect(self) -> pygame.Rect:
         return pygame.Rect(
@@ -91,6 +111,10 @@ class TileMap:
                 y=int(item["y"]),
                 w=int(item["w"]),
                 h=int(item["h"]),
+                chapter_area=str(item.get("chapter_area", "")),
+                interactive=bool(item.get("interactive", True)),
+                tags=tuple(item.get("tags", [])),
+                interact_hint=str(item.get("interact_hint", "")),
             )
             for item in data.get("buildings", [])
         ]
@@ -130,8 +154,17 @@ class TileMap:
             float(spawn["y"] * config.TILE_SIZE + config.TILE_SIZE / 2),
         )
 
+    def building_at(self, tx: int, ty: int, *, interactive_only: bool = False) -> Building | None:
+        # Prefer smallest / most specific footprint if overlap (shouldn't happen)
+        matches = [b for b in self.buildings if b.near(tx, ty, radius=1)]
+        if interactive_only:
+            matches = [b for b in matches if b.interactive]
+        if not matches:
+            return None
+        matches.sort(key=lambda b: b.w * b.h)
+        return matches[0]
+
     def update(self, dt: float) -> None:
-        # Static bake — no per-frame fog animation (was a major hitch source).
         return
 
     def ensure_baked(self) -> pygame.Surface:
@@ -156,7 +189,7 @@ class TileMap:
             sprite = building_surface(building.type, building.w, building.h)
             rect = building.pixel_rect()
             baked.blit(sprite, rect.topleft)
-            if building.type in {"tavern", "church", "mansion", "cemetery"}:
+            if building.type in LABEL_TYPES:
                 short = building.name if len(building.name) <= 28 else building.name[:27] + "…"
                 label = font.render(short, True, (230, 220, 200))
                 bg = pygame.Surface((label.get_width() + 8, label.get_height() + 4), pygame.SRCALPHA)
@@ -173,7 +206,6 @@ class TileMap:
 
     def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
         baked = self.ensure_baked()
-        # One blit of the visible region
         src = pygame.Rect(
             int(camera_x),
             int(camera_y),
