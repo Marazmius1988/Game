@@ -43,6 +43,13 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
         return False
     if "hide_if_quest_done" in choice and party.quests.is_done(choice["hide_if_quest_done"]):
         return False
+    if "hide_if_companion" in choice and party.has_companion(choice["hide_if_companion"]):
+        return False
+    if "hide_if_party_full" in choice and bool(choice.get("hide_if_party_full")):
+        from game.gameplay.party import MAX_PARTY_SIZE
+
+        if party.party_size >= MAX_PARTY_SIZE:
+            return False
     if "require_flag" in choice and not party.flag(choice["require_flag"]):
         return False
     if "require_quest_active" in choice and not party.quests.is_active(choice["require_quest_active"]):
@@ -52,6 +59,10 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
     if "require_item" in choice and not party.inventory.has(choice["require_item"]):
         return False
     if "require_remembered" in choice and not party.remembered(npc_id, choice["require_remembered"]):
+        return False
+    if "require_companion" in choice and not party.has_companion(choice["require_companion"]):
+        return False
+    if "require_not_companion" in choice and party.has_companion(choice["require_not_companion"]):
         return False
     return True
 
@@ -95,6 +106,22 @@ def _apply_actions(
             party.set_flag("death_house_escaped")
             party.set_flag("prologue_done")
             travel_to = act.get("location", "village_barovia")
+        elif op == "add_companion":
+            from game.gameplay.companions import sheet_from_companion
+
+            cid = str(act.get("companion") or act.get("id") or "")
+            try:
+                sheet = sheet_from_companion(cid)
+            except KeyError:
+                log.append(f"Неизвестный спутник: {cid}.")
+            else:
+                ok, msg = party.add_companion(sheet)
+                log.append(msg)
+                if ok:
+                    party.remember(npc_id, f"recruited_{cid}")
+        elif op == "remove_companion":
+            ok, msg = party.remove_companion(str(act.get("companion") or act.get("id") or ""))
+            log.append(msg)
     return [x for x in log if x], open_shop, travel_to
 
 

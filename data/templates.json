@@ -14,8 +14,9 @@
     },
     "speed_cells": 6,
     "proficiency_bonus": 2,
-    "actions": ["longsword", "shield_bash"],
-    "description": "Тяжёлая броня, щит, ближний бой"
+    "level": 1,
+    "actions": ["longsword", "shield_bash", "second_wind"],
+    "description": "Тяжёлая броня, щит, ближний бой, второе дыхание"
   },
   "archer": {
     "category": "hero",
@@ -32,8 +33,29 @@
     },
     "speed_cells": 6,
     "proficiency_bonus": 2,
+    "level": 1,
+    "traits": ["sneak_attack"],
     "actions": ["shortbow", "dagger"],
-    "description": "Высокая ловкость, лук и кинжал"
+    "description": "Плут/лучник: sneak attack с лука и кинжала"
+  },
+  "mage": {
+    "category": "hero",
+    "name": "Маг",
+    "max_hp": 12,
+    "ac": 12,
+    "stats": {
+      "strength": 8,
+      "dexterity": 14,
+      "constitution": 12,
+      "intelligence": 16,
+      "wisdom": 11,
+      "charisma": 10
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "level": 1,
+    "actions": ["fire_bolt", "burning_hands", "thunderwave"],
+    "description": "Огненный снаряд и AOE-заклинания"
   },
   "cleric": {
     "category": "hero",

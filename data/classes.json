@@ -10,6 +10,7 @@
       "base_ac": 10,
       "ac_ability": "dex",
       "starting_weapon_id": "shortsword",
+      "playable": true,
       "notes": "MVP: без слотов заклинаний — атака через INT"
     },
     {
@@ -22,7 +23,8 @@
       "base_ac": 14,
       "ac_ability": null,
       "starting_weapon_id": "shortsword",
-      "notes": "MVP: фиксированный AC 14 (лёгкий доспех + щит упрощённо)"
+      "playable": true,
+      "notes": "MVP: фиксированный AC 14"
     },
     {
       "id": "rogue",
@@ -34,7 +36,131 @@
       "base_ac": 11,
       "ac_ability": "dex",
       "starting_weapon_id": "shortsword",
+      "playable": true,
       "notes": "MVP: AC = 11 + DEX mod"
+    },
+    {
+      "id": "cleric",
+      "name": "Жрец",
+      "description": "Служитель света или тьмы. Опора на Мудрость. Кость хитов d8.",
+      "hit_die": 8,
+      "primary_ability": "wis",
+      "attack_ability": "wis",
+      "base_ac": 14,
+      "ac_ability": null,
+      "starting_weapon_id": "shortsword",
+      "playable": true,
+      "notes": "MVP: без слотов — атака через WIS / булава"
+    },
+    {
+      "id": "barbarian",
+      "name": "Варвар",
+      "description": "Ярость и двуручное оружие. Опора на Силу. Кость хитов d12.",
+      "hit_die": 12,
+      "primary_ability": "str",
+      "attack_ability": "str",
+      "base_ac": 13,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "playable": true,
+      "notes": "MVP: AC 13 + DEX (без доспеха)"
+    },
+    {
+      "id": "ranger",
+      "name": "Следопыт",
+      "description": "Охотник на тропах тумана. Опора на Ловкость. Кость хитов d10.",
+      "hit_die": 10,
+      "primary_ability": "dex",
+      "attack_ability": "dex",
+      "base_ac": 12,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "playable": true,
+      "notes": "MVP: лук / клинок"
+    },
+    {
+      "id": "noble",
+      "name": "Дворянин",
+      "description": "Воспитание и рапира. Не игровой класс создания — для НПС.",
+      "hit_die": 8,
+      "primary_ability": "cha",
+      "attack_ability": "dex",
+      "base_ac": 13,
+      "ac_ability": "dex",
+      "starting_weapon_id": "rapier",
+      "playable": false
+    },
+    {
+      "id": "merchant",
+      "name": "Торговец",
+      "description": "Считает монеты громче молитв.",
+      "hit_die": 8,
+      "primary_ability": "cha",
+      "attack_ability": "str",
+      "base_ac": 11,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "playable": false
+    },
+    {
+      "id": "commoner",
+      "name": "Простолюдин",
+      "description": "Житель Баровии без доспеха и титула.",
+      "hit_die": 8,
+      "primary_ability": "con",
+      "attack_ability": "str",
+      "base_ac": 10,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "playable": false
+    },
+    {
+      "id": "bartender",
+      "name": "Трактирщик",
+      "description": "Кружки, молчание, туман за окном.",
+      "hit_die": 8,
+      "primary_ability": "con",
+      "attack_ability": "str",
+      "base_ac": 10,
+      "ac_ability": null,
+      "starting_weapon_id": "shortsword",
+      "playable": false
+    },
+    {
+      "id": "strongman",
+      "name": "Силач",
+      "description": "Складская мышца и преданность семье.",
+      "hit_die": 10,
+      "primary_ability": "str",
+      "attack_ability": "str",
+      "base_ac": 12,
+      "ac_ability": null,
+      "starting_weapon_id": "shortsword",
+      "playable": false
+    },
+    {
+      "id": "child",
+      "name": "Ребёнок",
+      "description": "Маленький силуэт — живой или нет.",
+      "hit_die": 6,
+      "primary_ability": "dex",
+      "attack_ability": "dex",
+      "base_ac": 11,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "playable": false
+    },
+    {
+      "id": "monster",
+      "name": "Монстр",
+      "description": "Враг без класса героя.",
+      "hit_die": 8,
+      "primary_ability": "str",
+      "attack_ability": "str",
+      "base_ac": 12,
+      "ac_ability": null,
+      "starting_weapon_id": "shortsword",
+      "playable": false
     }
   ]
 }

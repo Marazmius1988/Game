@@ -132,7 +132,8 @@ def test_build_encounter_rejects_bad_ids():
 
 def test_content_library_helpers():
     lib = ContentLibrary(DATA)
-    assert len(lib.heroes()) == 4
+    assert len(lib.heroes()) >= 5  # fighter, archer, cleric, barbarian, mage, …
+
     assert len(lib.monsters()) >= 4
     assert "zombie" in lib.monsters()
     assert "animated_armor" in lib.monsters()

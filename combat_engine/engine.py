@@ -20,6 +20,7 @@ from combat_engine.models import (
     Condition,
     DamageType,
     Entity,
+    active_combatants,
     living,
 )
 
@@ -100,6 +101,19 @@ class CombatEngine:
             return None
         return self.initiative_order[self.turn_index % len(self.initiative_order)]
 
+    def initiative_tracker(self) -> list[Entity]:
+        """
+        Read-only initiative queue for UI.
+
+        Alive combatants first (in rolled order); permanently dead appended last
+        so the tracker can dim them without dropping history mid-fight.
+        """
+        if not self.initiative_order:
+            return []
+        alive = [e for e in self.initiative_order if e.is_alive]
+        dead = [e for e in self.initiative_order if e.is_permanently_dead]
+        return alive + dead
+
     def teams_alive(self) -> dict[str, list[Entity]]:
         result: dict[str, list[Entity]] = {}
         for ent in living(self.entities):
@@ -107,7 +121,10 @@ class CombatEngine:
         return result
 
     def enemies_of(self, actor: Entity) -> list[Entity]:
-        return [e for e in living(self.entities) if e.team != actor.team]
+        """Prefer active (conscious) foes; only target downed if none remain."""
+        foes = [e for e in self.entities if e.team != actor.team and e.is_alive]
+        active = [e for e in foes if e.is_active_in_combat]
+        return active if active else foes
 
     # --- lifecycle -----------------------------------------------------------
 
@@ -177,8 +194,21 @@ class CombatEngine:
                 entity_name=actor.name,
             )
         )
+        # Death saving throw at start of unconscious turn
+        if (
+            actor.uses_death_saves
+            and actor.has_condition(Condition.UNCONSCIOUS)
+            and not actor.is_stabilized
+            and not actor.is_permanently_dead
+        ):
+            self._roll_death_save(actor)
+            if self._finished:
+                return
         if not actor.can_act():
-            reason = "оглушён / недееспособен"
+            if actor.has_condition(Condition.UNCONSCIOUS):
+                reason = "без сознания" if not actor.is_stabilized else "стабилизирован (без сознания)"
+            else:
+                reason = "оглушён / недееспособен"
             self.event_bus.emit(
                 ev.turn_skipped(entity_id=actor.id, entity_name=actor.name, reason=reason)
             )
@@ -374,12 +404,14 @@ class CombatEngine:
         actor: Entity,
         action: Action,
         target: Entity | None = None,
+        target_pos: Pos | None = None,
     ) -> bool:
         """
-        Spend the action resource, resolve attack/damage, emit events.
+        Spend the action resource, resolve attack/damage/AOE, emit events.
 
-        Returns True if the action was resolved (hit or miss), False if rejected.
-        Raises ``OutOfRangeError`` when a grid is active and the target is too far.
+        For AOE (``action.aoe_radius > 0``), pass ``target_pos`` (or derive from
+        ``target.position``). Returns True if resolved, False if rejected.
+        Raises ``OutOfRangeError`` when a grid is active and the aim is too far.
         """
         if self._finished or not self._started:
             self.event_bus.emit(ev.action_failed(actor_name=actor.name, reason="бой не активен"))
@@ -407,9 +439,40 @@ class CombatEngine:
                 ev.action_failed(actor_name=actor.name, reason=f"кулдаун «{action.name}»")
             )
             return False
-        is_heal = (not action.is_attack) and action.damage_type is DamageType.NONE
 
-        if action.is_attack or is_heal:
+        is_heal = (not action.is_attack) and action.damage_type is DamageType.NONE
+        is_self_heal = is_heal and (
+            action.has_tag("second_wind") or action.range_cells == 0
+        )
+
+        # --- AOE (save-based) ------------------------------------------------
+        if action.is_aoe and action.save_ability is not None:
+            origin = target_pos
+            if origin is None and target is not None:
+                origin = target.position
+            if origin is None:
+                self.event_bus.emit(
+                    ev.action_failed(actor_name=actor.name, reason="нет целевой клетки AOE")
+                )
+                return False
+            if self.grid is not None:
+                dist = self.grid.get_distance(actor.position, origin)
+                if dist > action.range_cells:
+                    self.event_bus.emit(
+                        ev.action_failed(
+                            actor_name=actor.name,
+                            reason=f"цель вне досягаемости ({dist} > {action.range_cells})",
+                        )
+                    )
+                    raise OutOfRangeError(
+                        f"{actor.name}: клетка {origin} на расстоянии {dist} "
+                        f"(нужно ≤ {action.range_cells})"
+                    )
+            actor.resources.spend(action.action_type)
+            actor.start_cooldown(action)
+            return self._resolve_aoe(actor, action, origin)
+
+        if action.is_attack or (is_heal and not is_self_heal):
             if target is None or not target.is_alive:
                 self.event_bus.emit(
                     ev.action_failed(actor_name=actor.name, reason="нет живой цели")
@@ -443,11 +506,15 @@ class CombatEngine:
         actor.start_cooldown(action)
 
         if not action.is_attack:
-            apply_to = target or actor
+            apply_to = actor if is_self_heal else (target or actor)
             if is_heal:
-                assert target is not None
-                roll = self.dice.roll(action.damage_formula)
+                formula = action.damage_formula
+                if action.has_tag("second_wind"):
+                    formula = f"1d10+{max(1, int(actor.level))}"
+                roll = self.dice.roll(formula)
                 amount = apply_to.heal(roll.total)
+                if amount > 0:
+                    self._revive_from_heal(apply_to)
                 self.event_bus.emit(
                     ev.healed(
                         source_id=actor.id,
@@ -455,7 +522,7 @@ class CombatEngine:
                         target_id=apply_to.id,
                         target_name=apply_to.name,
                         amount=amount,
-                        formula=action.damage_formula,
+                        formula=formula,
                         target_hp=apply_to.hp or 0,
                     )
                 )
@@ -475,10 +542,144 @@ class CombatEngine:
 
         assert target is not None
         return self._resolve_attack(actor, action, target)
+
+    def _entities_in_aoe(self, origin: Pos, radius: int, *, exclude_team: str | None = None) -> list[Entity]:
+        hits: list[Entity] = []
+        for ent in living(self.entities):
+            if exclude_team is not None and ent.team == exclude_team:
+                continue
+            if self.grid is not None:
+                dist = self.grid.get_distance(origin, ent.position)
+            else:
+                from combat_engine.grid import chebyshev
+
+                dist = chebyshev(origin, ent.position)
+            if dist <= radius:
+                hits.append(ent)
+        return hits
+
+    def _roll_saving_throw(
+        self,
+        target: Entity,
+        ability,
+        dc: int,
+        *,
+        source_name: str,
+        action_name: str,
+    ) -> bool:
+        mod = target.stats.mod_for(ability)
+        roll = self.dice.roll_d20(mod)
+        success = (roll.total >= dc) and not roll.is_fumble
+        if roll.is_crit:
+            success = True
+        self.event_bus.emit(
+            ev.saving_throw_rolled(
+                target_id=target.id,
+                target_name=target.name,
+                ability=ability.value,
+                d20=roll.d20_raw or 0,
+                modifier=mod,
+                total=roll.total,
+                dc=dc,
+                success=success,
+                source_name=source_name,
+                action_name=action_name,
+            )
+        )
+        return success
+
+    def _resolve_aoe(self, actor: Entity, action: Action, origin: Pos) -> bool:
+        assert action.save_ability is not None
+        dc = action.resolve_save_dc(actor)
+        # Damaging AOE hits enemies; if damage is none, affect all in zone
+        exclude = actor.team if action.damage_type is not DamageType.NONE else None
+        victims = self._entities_in_aoe(origin, action.aoe_radius, exclude_team=exclude)
+        self.event_bus.emit(
+            ev.aoe_resolved(
+                source_id=actor.id,
+                source_name=actor.name,
+                action_name=action.name,
+                origin=origin,
+                radius=action.aoe_radius,
+                target_ids=[v.id for v in victims],
+            )
+        )
+        for victim in list(victims):
+            if not victim.is_alive:
+                continue
+            saved = self._roll_saving_throw(
+                victim,
+                action.save_ability,
+                dc,
+                source_name=actor.name,
+                action_name=action.name,
+            )
+            if action.damage_type is DamageType.NONE:
+                continue
+            dmg = self.dice.roll(action.damage_formula)
+            amount = dmg.total
+            if saved and action.half_damage_on_save:
+                amount = amount // 2
+            elif saved and not action.half_damage_on_save:
+                amount = 0
+            self._deal_damage(
+                victim,
+                amount,
+                critical=False,
+                source=actor,
+                damage_type=action.damage_type.value,
+                formula=action.damage_formula
+                + (" (½)" if saved and action.half_damage_on_save else ""),
+                faces=list(dmg.faces),
+            )
+            if action.apply_condition and victim.is_alive and not saved and not victim.has_condition(
+                Condition.UNCONSCIOUS
+            ):
+                victim.add_condition(action.apply_condition, action.condition_duration_turns)
+                self.event_bus.emit(
+                    ev.condition_applied(
+                        target_id=victim.id,
+                        target_name=victim.name,
+                        condition=action.apply_condition.value,
+                        duration_turns=action.condition_duration_turns,
+                        source_name=actor.name,
+                    )
+                )
+        self._check_finished()
+        return True
+
+    def _ally_adjacent_to(self, actor: Entity, target: Entity) -> bool:
+        for other in living(self.entities):
+            if other.id == actor.id or other.team != actor.team:
+                continue
+            if self.grid is not None:
+                dist = self.grid.get_distance(other.position, target.position)
+            else:
+                from combat_engine.grid import chebyshev
+
+                dist = chebyshev(other.position, target.position)
+            if dist <= 1:
+                return True
+        return False
+
+    @staticmethod
+    def sneak_attack_formula(level: int) -> str:
+        dice = 1 + max(0, (int(level) - 1) // 2)
+        return f"{dice}d6"
+
+    def _weapon_allows_sneak(self, action: Action) -> bool:
+        if action.has_tag("sneak_attack_weapon") or action.has_tag("finesse") or action.has_tag("light"):
+            return True
+        if action.has_tag("ranged"):
+            return True
+        # Heuristic for legacy dagger/shortbow/shortsword without tags
+        name = action.name.lower()
+        return any(k in name for k in ("кинжал", "лук", "короткий меч", "рапира"))
+
     def _resolve_attack(self, actor: Entity, action: Action, target: Entity) -> bool:
         adv, dis = actor.attack_roll_mode_counts()
-        # Melee vs prone target → advantage (SRD: attack rolls against prone)
-        if target.has_condition(Condition.PRONE):
+        # Melee vs prone / unconscious → advantage
+        if target.has_condition(Condition.PRONE) or target.has_condition(Condition.UNCONSCIOUS):
             adv += 1
         mode = self.dice.resolve_mode(adv, dis)
         bonus = action.attack_bonus(actor)
@@ -518,23 +719,55 @@ class CombatEngine:
             return True
 
         dmg = self.dice.roll(action.damage_formula, critical=is_crit)
-        dealt = target.apply_damage(dmg.total)
-        self.event_bus.emit(
-            ev.damage_dealt(
-                source_id=actor.id,
-                source_name=actor.name,
-                target_id=target.id,
-                target_name=target.name,
-                amount=dealt,
-                damage_type=action.damage_type.value,
-                formula=action.damage_formula,
-                faces=list(dmg.faces),
-                critical=is_crit,
-                target_hp=target.hp or 0,
-            )
+        self._deal_damage(
+            target,
+            dmg.total,
+            critical=is_crit,
+            source=actor,
+            damage_type=action.damage_type.value,
+            formula=action.damage_formula,
+            faces=list(dmg.faces),
         )
 
-        if action.apply_condition and target.is_alive:
+        # Sneak Attack (rogue) — only if target still active or downed but alive
+        if (
+            actor.has_trait("sneak_attack")
+            and self._weapon_allows_sneak(action)
+            and target.is_alive
+            and not target.is_permanently_dead
+        ):
+            has_adv = mode is RollMode.ADVANTAGE
+            ally_near = self._ally_adjacent_to(actor, target)
+            if has_adv or ally_near:
+                formula = self.sneak_attack_formula(actor.level)
+                sneak = self.dice.roll(formula, critical=is_crit)
+                reason = "преимущество" if has_adv else "союзник рядом"
+                sneak_dealt = self._deal_damage(
+                    target,
+                    sneak.total,
+                    critical=is_crit,
+                    source=actor,
+                    damage_type=action.damage_type.value,
+                    formula=f"sneak {formula}",
+                    faces=list(sneak.faces),
+                )
+                self.event_bus.emit(
+                    ev.sneak_attack_applied(
+                        attacker_id=actor.id,
+                        attacker_name=actor.name,
+                        target_id=target.id,
+                        target_name=target.name,
+                        amount=sneak_dealt if sneak_dealt > 0 else sneak.total,
+                        formula=formula,
+                        reason=reason,
+                    )
+                )
+
+        if (
+            action.apply_condition
+            and target.is_alive
+            and not target.has_condition(Condition.UNCONSCIOUS)
+        ):
             target.add_condition(action.apply_condition, action.condition_duration_turns)
             self.event_bus.emit(
                 ev.condition_applied(
@@ -546,22 +779,157 @@ class CombatEngine:
                 )
             )
 
-        if not target.is_alive:
-            self.event_bus.emit(
-                ev.entity_died(entity_id=target.id, entity_name=target.name, team=target.team)
-            )
-            if self.grid is not None:
-                self.grid.clear(target.id)
-
         self._check_finished()
         return True
+
+    # --- death saves ---------------------------------------------------------
+
+    def _deal_damage(
+        self,
+        target: Entity,
+        amount: int,
+        *,
+        critical: bool = False,
+        source: Entity | None = None,
+        damage_type: str = "",
+        formula: str = "",
+        faces: list[int] | None = None,
+    ) -> int:
+        """Apply HP damage or death-save failures; emit DamageDealt / death events."""
+        if amount <= 0 or target.is_permanently_dead:
+            return 0
+
+        # Already down: damage → death save failures
+        if (
+            target.uses_death_saves
+            and target.has_condition(Condition.UNCONSCIOUS)
+            and (target.hp or 0) <= 0
+        ):
+            fails = 2 if critical else 1
+            target.death_save_failures = min(3, target.death_save_failures + fails)
+            self.event_bus.emit(
+                ev.damage_dealt(
+                    source_id=source.id if source else "",
+                    source_name=source.name if source else "?",
+                    target_id=target.id,
+                    target_name=target.name,
+                    amount=0,
+                    damage_type=damage_type or "none",
+                    formula=f"death-save fail +{fails}",
+                    faces=list(faces or []),
+                    critical=critical,
+                    target_hp=0,
+                )
+            )
+            if target.death_save_failures >= 3:
+                self._kill_entity(target)
+            self._check_finished()
+            return 0
+
+        dealt = target.apply_damage(amount)
+        if source is not None:
+            self.event_bus.emit(
+                ev.damage_dealt(
+                    source_id=source.id,
+                    source_name=source.name,
+                    target_id=target.id,
+                    target_name=target.name,
+                    amount=dealt,
+                    damage_type=damage_type,
+                    formula=formula,
+                    faces=list(faces or []),
+                    critical=critical,
+                    target_hp=target.hp or 0,
+                )
+            )
+        if (target.hp or 0) <= 0:
+            self._handle_zero_hp(target)
+        self._check_finished()
+        return dealt
+
+    def _handle_zero_hp(self, target: Entity) -> None:
+        if target.is_permanently_dead:
+            return
+        if target.uses_death_saves:
+            if target.has_condition(Condition.UNCONSCIOUS):
+                return
+            target.hp = 0
+            target.reset_death_saves()
+            target.add_condition(Condition.UNCONSCIOUS, -1)
+            target.add_condition(Condition.PRONE, -1)
+            self.event_bus.emit(
+                ev.entity_downed(entity_id=target.id, entity_name=target.name, team=target.team)
+            )
+            return
+        self._kill_entity(target)
+
+    def _kill_entity(self, target: Entity) -> None:
+        if target.is_permanently_dead:
+            return
+        target.is_permanently_dead = True
+        target.hp = 0
+        target.remove_condition(Condition.UNCONSCIOUS)
+        # Keep death_save_* counters for UI/log; clear only on revive/heal
+        self.event_bus.emit(
+            ev.entity_died(entity_id=target.id, entity_name=target.name, team=target.team)
+        )
+        if self.grid is not None:
+            self.grid.clear(target.id)
+
+    def _roll_death_save(self, actor: Entity) -> None:
+        roll = self.dice.roll_d20(0)
+        face = roll.d20_raw or 0
+        revived = False
+        dead = False
+
+        if face == 20:
+            actor.hp = 1
+            actor.remove_condition(Condition.UNCONSCIOUS)
+            actor.remove_condition(Condition.PRONE)
+            actor.reset_death_saves()
+            revived = True
+            # Full resources already reset at turn start — can act this turn
+        elif face == 1:
+            actor.death_save_failures = min(3, actor.death_save_failures + 2)
+        elif face >= 10:
+            actor.death_save_successes = min(3, actor.death_save_successes + 1)
+        else:
+            actor.death_save_failures = min(3, actor.death_save_failures + 1)
+
+        if not revived and actor.death_save_failures >= 3:
+            dead = True
+            self._kill_entity(actor)
+        elif not revived and actor.death_save_successes >= 3:
+            actor.is_stabilized = True
+
+        self.event_bus.emit(
+            ev.death_save_rolled(
+                entity_id=actor.id,
+                entity_name=actor.name,
+                roll=face,
+                successes=actor.death_save_successes,
+                failures=actor.death_save_failures,
+                is_stabilized=actor.is_stabilized,
+                is_dead=dead,
+                revived_with_1hp=revived,
+            )
+        )
+        self._check_finished()
+
+    def _revive_from_heal(self, target: Entity) -> None:
+        if not target.has_condition(Condition.UNCONSCIOUS):
+            return
+        target.remove_condition(Condition.UNCONSCIOUS)
+        target.remove_condition(Condition.PRONE)
+        target.reset_death_saves()
 
     # --- finish --------------------------------------------------------------
 
     def _check_finished(self) -> bool:
-        alive_teams = {e.team for e in living(self.entities)}
-        if len(alive_teams) <= 1:
-            winner = next(iter(alive_teams), None)
+        # Win by eliminating all *active* combatants on opposing teams (TPK if all PCs down)
+        active_teams = {e.team for e in active_combatants(self.entities)}
+        if len(active_teams) <= 1:
+            winner = next(iter(active_teams), None)
             self._finish(winner)
             return True
         return False

@@ -66,6 +66,11 @@ def action_from_dict(action_id: str, data: dict[str, Any]) -> Action:
     if is_heal:
         is_attack = False
         damage_type = DamageType.NONE
+    save_ability = None
+    if data.get("save_ability"):
+        save_ability = _enum_map(Ability, data["save_ability"], field="save_ability")
+    save_dc = data.get("save_dc")
+    tags = [str(t) for t in (data.get("tags") or [])]
     return Action(
         name=str(name),
         action_type=action_type,
@@ -80,6 +85,34 @@ def action_from_dict(action_id: str, data: dict[str, Any]) -> Action:
         is_attack=is_attack,
         range_cells=int(data.get("range_cells", 1)),
         description=str(data.get("description", "")),
+        save_ability=save_ability,
+        save_dc=int(save_dc) if save_dc is not None else None,
+        half_damage_on_save=bool(data.get("half_damage_on_save", True)),
+        aoe_radius=int(data.get("aoe_radius", 0)),
+        tags=tags,
+    )
+
+
+def copy_action(a: Action) -> Action:
+    return Action(
+        name=a.name,
+        action_type=a.action_type,
+        ability=a.ability,
+        attack_bonus_extra=a.attack_bonus_extra,
+        uses_proficiency=a.uses_proficiency,
+        damage_formula=a.damage_formula,
+        damage_type=a.damage_type,
+        cooldown_turns=a.cooldown_turns,
+        apply_condition=a.apply_condition,
+        condition_duration_turns=a.condition_duration_turns,
+        is_attack=a.is_attack,
+        range_cells=a.range_cells,
+        description=a.description,
+        save_ability=a.save_ability,
+        save_dc=a.save_dc,
+        half_damage_on_save=a.half_damage_on_save,
+        aoe_radius=a.aoe_radius,
+        tags=list(a.tags),
     )
 
 
@@ -205,26 +238,10 @@ class ContentLibrary:
         if template_id not in self.templates:
             raise LoaderError(f"Неизвестный шаблон: {template_id!r}")
         tmpl = self.templates[template_id]
-        actions = [self.actions[aid] for aid in tmpl["actions"]]
-        # Copy Action instances so cooldowns / identity stay per-entity safe
-        actions = [
-            Action(
-                name=a.name,
-                action_type=a.action_type,
-                ability=a.ability,
-                attack_bonus_extra=a.attack_bonus_extra,
-                uses_proficiency=a.uses_proficiency,
-                damage_formula=a.damage_formula,
-                damage_type=a.damage_type,
-                cooldown_turns=a.cooldown_turns,
-                apply_condition=a.apply_condition,
-                condition_duration_turns=a.condition_duration_turns,
-                is_attack=a.is_attack,
-                range_cells=a.range_cells,
-                description=a.description,
-            )
-            for a in actions
-        ]
+        actions = [copy_action(self.actions[aid]) for aid in tmpl["actions"]]
+        uses_ds = tmpl.get("uses_death_saves")
+        if uses_ds is None:
+            uses_ds = str(tmpl.get("category", "")).lower() == "hero"
         return Entity(
             name=instance_name,
             team=team,
@@ -235,6 +252,10 @@ class ContentLibrary:
             position=(int(position[0]), int(position[1])),
             proficiency_bonus=int(tmpl.get("proficiency_bonus", 2)),
             actions=actions,
+            visual_id=str(tmpl.get("visual_id") or template_id),
+            level=int(tmpl.get("level", 1)),
+            traits=[str(t) for t in (tmpl.get("traits") or [])],
+            uses_death_saves=bool(uses_ds),
         )
 
     def build_encounter(

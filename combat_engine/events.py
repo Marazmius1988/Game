@@ -173,6 +173,56 @@ def entity_died(*, entity_id: str, entity_name: str, team: str) -> CombatEvent:
     )
 
 
+def entity_downed(*, entity_id: str, entity_name: str, team: str) -> CombatEvent:
+    return CombatEvent(
+        type="EntityDowned",
+        message=f"{entity_name} без сознания (0 HP) — спасброски от смерти",
+        payload={"entity_id": entity_id, "entity_name": entity_name, "team": team},
+    )
+
+
+def death_save_rolled(
+    *,
+    entity_id: str,
+    entity_name: str,
+    roll: int,
+    successes: int,
+    failures: int,
+    is_stabilized: bool,
+    is_dead: bool,
+    revived_with_1hp: bool,
+) -> CombatEvent:
+    if revived_with_1hp:
+        detail = "натуральная 20 — встаёт с 1 HP!"
+    elif is_dead:
+        detail = "3 провала — смерть"
+    elif is_stabilized:
+        detail = "3 успеха — стабилизирован"
+    elif roll == 1:
+        detail = "натуральная 1 — +2 провала"
+    elif roll >= 10:
+        detail = "+1 успех"
+    else:
+        detail = "+1 провал"
+    return CombatEvent(
+        type="DeathSaveRolled",
+        message=(
+            f"{entity_name}: спасбросок от смерти d20={roll} — {detail} "
+            f"(успехи {successes}/3, провалы {failures}/3)"
+        ),
+        payload={
+            "entity_id": entity_id,
+            "entity_name": entity_name,
+            "roll": roll,
+            "successes": successes,
+            "failures": failures,
+            "is_stabilized": is_stabilized,
+            "is_dead": is_dead,
+            "revived_with_1hp": revived_with_1hp,
+        },
+    )
+
+
 def combat_started(*, teams: dict[str, list[str]]) -> CombatEvent:
     return CombatEvent(
         type="CombatStarted",
@@ -231,6 +281,94 @@ def round_started(*, round_number: int) -> CombatEvent:
         type="RoundStarted",
         message=f"=== Раунд {round_number} ===",
         payload={"round": round_number},
+    )
+
+
+def saving_throw_rolled(
+    *,
+    target_id: str,
+    target_name: str,
+    ability: str,
+    d20: int,
+    modifier: int,
+    total: int,
+    dc: int,
+    success: bool,
+    source_name: str = "",
+    action_name: str = "",
+) -> CombatEvent:
+    outcome = "успех" if success else "провал"
+    return CombatEvent(
+        type="SavingThrowRolled",
+        message=(
+            f"{target_name}: спасбросок {ability.upper()} "
+            f"d20={d20}{modifier:+d}={total} vs DC {dc} — {outcome}"
+        ),
+        payload={
+            "target_id": target_id,
+            "target_name": target_name,
+            "ability": ability,
+            "d20": d20,
+            "modifier": modifier,
+            "total": total,
+            "dc": dc,
+            "success": success,
+            "source_name": source_name,
+            "action_name": action_name,
+        },
+    )
+
+
+def sneak_attack_applied(
+    *,
+    attacker_id: str,
+    attacker_name: str,
+    target_id: str,
+    target_name: str,
+    amount: int,
+    formula: str,
+    reason: str,
+) -> CombatEvent:
+    return CombatEvent(
+        type="SneakAttackApplied",
+        message=(
+            f"{attacker_name}: атака исподтишка +{amount} ({formula}) → {target_name} [{reason}]"
+        ),
+        payload={
+            "attacker_id": attacker_id,
+            "attacker_name": attacker_name,
+            "target_id": target_id,
+            "target_name": target_name,
+            "amount": amount,
+            "formula": formula,
+            "reason": reason,
+        },
+    )
+
+
+def aoe_resolved(
+    *,
+    source_id: str,
+    source_name: str,
+    action_name: str,
+    origin: tuple[int, int],
+    radius: int,
+    target_ids: list[str],
+) -> CombatEvent:
+    return CombatEvent(
+        type="AoeResolved",
+        message=(
+            f"{source_name}: {action_name} по клетке {origin} "
+            f"(радиус {radius}, целей: {len(target_ids)})"
+        ),
+        payload={
+            "source_id": source_id,
+            "source_name": source_name,
+            "action_name": action_name,
+            "origin": list(origin),
+            "radius": radius,
+            "target_ids": list(target_ids),
+        },
     )
 
 

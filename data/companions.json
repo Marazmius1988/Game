@@ -1,0 +1,52 @@
+{
+  "ismark": {
+    "name": "Исмарк Младший",
+    "race_id": "human",
+    "race_name": "Человек",
+    "class_id": "warrior",
+    "class_name": "Воин",
+    "level": 1,
+    "max_hp": 22,
+    "hp": 22,
+    "armor_class": 17,
+    "attack_ability": "str",
+    "hit_die": 10,
+    "abilities": {
+      "str": 16,
+      "dex": 12,
+      "con": 14,
+      "int": 10,
+      "wis": 11,
+      "cha": 12
+    },
+    "equipped_weapon_id": "shortsword",
+    "combat_actions": ["longsword", "shield_bash"],
+    "color": [70, 110, 180],
+    "blurb": "Защитник-мечник: длинный меч и щит."
+  },
+  "ireena": {
+    "name": "Ирина Коляна",
+    "race_id": "human",
+    "race_name": "Человек",
+    "class_id": "noble",
+    "class_name": "Дворянка",
+    "level": 1,
+    "max_hp": 16,
+    "hp": 16,
+    "armor_class": 14,
+    "attack_ability": "dex",
+    "hit_die": 8,
+    "abilities": {
+      "str": 10,
+      "dex": 16,
+      "con": 12,
+      "int": 12,
+      "wis": 14,
+      "cha": 16
+    },
+    "equipped_weapon_id": "rapier",
+    "combat_actions": ["rapier"],
+    "color": [200, 170, 210],
+    "blurb": "Дворянка с рапирой; целится ловкостью."
+  }
+}

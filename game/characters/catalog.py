@@ -17,6 +17,7 @@ class RaceDef:
     description: str
     ability_bonuses: dict[str, int]
     color: tuple[int, int, int]
+    playable: bool = True
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class ClassDef:
     base_ac: int
     ac_ability: str | None
     starting_weapon_id: str
+    playable: bool = True
 
 
 def _read_json(path_name: str) -> dict[str, Any]:
@@ -51,6 +53,7 @@ def load_races() -> tuple[RaceDef, ...]:
                 description=item["description"],
                 ability_bonuses={k: int(v) for k, v in item.get("ability_bonuses", {}).items()},
                 color=(int(color[0]), int(color[1]), int(color[2])),
+                playable=bool(item.get("playable", True)),
             )
         )
     return tuple(races)
@@ -72,9 +75,18 @@ def load_classes() -> tuple[ClassDef, ...]:
                 base_ac=int(item["base_ac"]),
                 ac_ability=item.get("ac_ability"),
                 starting_weapon_id=item.get("starting_weapon_id", "shortsword"),
+                playable=bool(item.get("playable", True)),
             )
         )
     return tuple(classes)
+
+
+def load_playable_races() -> tuple[RaceDef, ...]:
+    return tuple(r for r in load_races() if r.playable)
+
+
+def load_playable_classes() -> tuple[ClassDef, ...]:
+    return tuple(c for c in load_classes() if c.playable)
 
 
 def get_race(race_id: str) -> RaceDef:

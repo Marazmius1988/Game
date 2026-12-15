@@ -7,12 +7,15 @@ from typing import Optional, Sequence
 import pygame
 
 from game.characters.stats import CharacterSheet
-from game.gameplay.encounters import (
-    EncounterSpec,
-    build_story_combat,
-    sync_sheet_after_combat,
+from game.gameplay.combat_bridge import (
+    BattleSyncResult,
+    apply_battle_result,
+    build_campaign_combat,
+    party_combat_sheets,
 )
+from game.gameplay.encounters import EncounterSpec
 from game.gameplay.party import PartyState
+from game.gfx.fonts import get_font
 from game.scenes.base import Scene
 from ui_pygame.controller import CombatController
 
@@ -21,9 +24,18 @@ class CombatScene(Scene):
     def __init__(self, host: Scene, spec: EncounterSpec, *, rng_seed: int = 42) -> None:
         self.host = host
         self.spec = spec
+        self.rng_seed = rng_seed
         self.party: PartyState = getattr(host, "party", None) or host.world.party  # type: ignore[attr-defined]
         sheet: CharacterSheet = self._sheet()
-        engine, grid, entities = build_story_combat(spec, sheet, rng_seed=rng_seed)
+        # Ensure starting weapon is in inventory for bridge mapping
+        if sheet.equipped_weapon_id and not self.party.inventory.has(sheet.equipped_weapon_id):
+            self.party.inventory.add(sheet.equipped_weapon_id, 1)
+
+        engine, grid, entities, monster_ids = build_campaign_combat(
+            spec, self.party, sheet, rng_seed=rng_seed
+        )
+        self._monster_ids = list(monster_ids)
+        self._sheets = party_combat_sheets(self.party, sheet)
         self.ctrl = CombatController(
             rng_seed=rng_seed,
             embedded=True,
@@ -32,6 +44,8 @@ class CombatScene(Scene):
             entities=entities,
         )
         self._resolved = False
+        self._sync: BattleSyncResult | None = None
+        self._reward_font = get_font("consolas", 16)
         if spec.intro:
             self.ctrl.log_lines.insert(0, spec.intro)
 
@@ -42,29 +56,38 @@ class CombatScene(Scene):
     def _world(self):
         return self.host if hasattr(self.host, "player") and hasattr(self.host, "party") else self.host.world  # type: ignore[attr-defined]
 
+    def _ensure_sync(self) -> BattleSyncResult:
+        if self._sync is not None:
+            return self._sync
+        self._sync = apply_battle_result(
+            party=self.party,
+            sheets=self._sheets,
+            engine=self.ctrl.engine,
+            monster_ids=self._monster_ids,
+            rng_seed=self.rng_seed,
+        )
+        return self._sync
+
     def _finish(self) -> Scene:
         if self._resolved:
             return self.host
         self._resolved = True
-        engine = self.ctrl.engine
-        won = engine.winning_team == "Герои"
-        hero = next((e for e in engine.entities if e.team == "Герои"), None)
+        sync = self._ensure_sync()
         sheet = self._sheet()
-        if hero is not None:
-            sync_sheet_after_combat(sheet, hero, won=won)
         world = self._world()
         world._sheet_line = world._font.render(  # noqa: SLF001
             sheet.summary_line(), True, (210, 200, 170)
         )
-        if won:
+        if sync.won:
             self.party.set_flag(self.spec.clear_flag)
             world._status_msg = f"Победа: {self.spec.title}"
+            if sync.xp_gained or sync.gold_cp or sync.loot:
+                world._status_msg += f" · +{sync.xp_gained} XP"
         else:
             world._status_msg = f"Поражение… Вы отступаете (HP {sheet.hp})."
         world._status_timer = 3.5
-        # Interior host may show cleared examine text via flags
         if hasattr(self.host, "_msg"):
-            if won:
+            if sync.won:
                 self.host._msg = f"Враг повержен: {self.spec.title}."  # noqa: SLF001
             else:
                 self.host._msg = "Вы едва унесли ноги."  # noqa: SLF001
@@ -75,7 +98,6 @@ class CombatScene(Scene):
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
             if not self.ctrl.handle_event(event):
-                # Embedded Esc during fight is ignored; False only if non-embedded
                 continue
             if self.ctrl.request_return:
                 return self._finish()
@@ -83,9 +105,28 @@ class CombatScene(Scene):
 
     def update(self, dt: float) -> Optional[Scene]:
         self.ctrl.update(dt)
+        if self.ctrl.engine.is_finished and self._sync is None:
+            self._ensure_sync()
         if self.ctrl.request_return:
             return self._finish()
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
         self.ctrl.draw(surface)
+        if self.ctrl.engine.is_finished and self._sync is not None:
+            self._draw_reward_panel(surface, self._sync)
+
+    def _draw_reward_panel(self, surface: pygame.Surface, sync: BattleSyncResult) -> None:
+        lines = sync.lines or ["Бой окончен"]
+        width = 520
+        height = 28 + 22 * len(lines)
+        panel = pygame.Surface((width, height), pygame.SRCALPHA)
+        panel.fill((8, 10, 16, 230))
+        x = surface.get_width() // 2 - width // 2 - 80
+        y = surface.get_height() // 2 + 40
+        surface.blit(panel, (x, y))
+        pygame.draw.rect(surface, (160, 40, 48), (x, y, width, height), 1)
+        yy = y + 10
+        for line in lines:
+            surface.blit(self._reward_font.render(line[:70], True, (230, 224, 210)), (x + 16, yy))
+            yy += 22

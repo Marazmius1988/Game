@@ -20,6 +20,7 @@ FLOAT_DURATION = 1.15
 MELEE_FLASH_DURATION = 0.25
 PROJECTILE_DURATION = 0.22
 HEAL_RING_DURATION = 0.4
+AOE_BLAST_DURATION = 0.45
 SHAKE_DURATION = 0.15
 SHAKE_MAGNITUDE = 4.0
 
@@ -178,6 +179,23 @@ class HealRing:
 
 
 @dataclass
+class AoeBlast:
+    x: float
+    y: float
+    radius_cells: int = 1
+    duration: float = AOE_BLAST_DURATION
+    age: float = 0.0
+    color: tuple[int, int, int] = (255, 120, 40)
+
+    @property
+    def done(self) -> bool:
+        return self.age >= self.duration
+
+    def update(self, dt: float) -> None:
+        self.age += dt
+
+
+@dataclass
 class ScreenShake:
     duration: float = SHAKE_DURATION
     age: float = 0.0
@@ -208,6 +226,7 @@ class VFXManager:
     flashes: list[MeleeFlash] = field(default_factory=list)
     projectiles: list[Projectile] = field(default_factory=list)
     heal_rings: list[HealRing] = field(default_factory=list)
+    aoe_blasts: list[AoeBlast] = field(default_factory=list)
     shake: ScreenShake | None = None
     _fonts_ready: bool = False
     font: pygame.font.Font | None = None
@@ -228,6 +247,7 @@ class VFXManager:
         self.flashes.clear()
         self.projectiles.clear()
         self.heal_rings.clear()
+        self.aoe_blasts.clear()
         self.shake = None
 
     def sync_entities(self, entities: Sequence[Entity]) -> None:
@@ -248,7 +268,7 @@ class VFXManager:
         """True while movement or attack/heal impact animations play (blocks AI)."""
         if self.movements:
             return True
-        if self.flashes or self.projectiles or self.heal_rings:
+        if self.flashes or self.projectiles or self.heal_rings or self.aoe_blasts:
             return True
         return False
 
@@ -384,6 +404,99 @@ class VFXManager:
             )
             return
 
+        if et == "AoeResolved":
+            origin = p.get("origin") or [0, 0]
+            ox = int(origin[0]) if len(origin) > 0 else 0
+            oy = int(origin[1]) if len(origin) > 1 else 0
+            cx, cy = cell_center((ox, oy))
+            radius = int(p.get("radius", 1))
+            self.aoe_blasts.append(AoeBlast(x=cx, y=cy, radius_cells=max(1, radius)))
+            self.shake = ScreenShake(magnitude=5.0)
+            return
+
+        if et == "SavingThrowRolled":
+            target = by_id.get(str(p.get("target_id", "")))
+            tx, ty = self.get_visual(
+                str(p.get("target_id", "")),
+                target.position if target else (0, 0),
+            )
+            success = bool(p.get("success"))
+            self.floats.append(
+                FloatingText(
+                    x=tx + 12,
+                    y=ty - 18,
+                    text="SAVE" if success else "FAIL",
+                    color=(120, 200, 255) if success else (255, 140, 80),
+                    delay=0.08,
+                )
+            )
+            return
+
+        if et == "SneakAttackApplied":
+            target = by_id.get(str(p.get("target_id", "")))
+            amount = int(p.get("amount", 0))
+            tx, ty = self.get_visual(
+                str(p.get("target_id", "")),
+                target.position if target else (0, 0),
+            )
+            self.floats.append(
+                FloatingText(
+                    x=tx,
+                    y=ty - 22,
+                    text=f"SNEAK +{amount}",
+                    color=(180, 255, 120),
+                    large=True,
+                    delay=0.12,
+                )
+            )
+            return
+
+        if et == "EntityDowned":
+            target = by_id.get(str(p.get("entity_id", "")))
+            tx, ty = self.get_visual(
+                str(p.get("entity_id", "")),
+                target.position if target else (0, 0),
+            )
+            self.floats.append(
+                FloatingText(
+                    x=tx,
+                    y=ty - 10,
+                    text="DOWN",
+                    color=(255, 180, 60),
+                    large=True,
+                )
+            )
+            return
+
+        if et == "DeathSaveRolled":
+            target = by_id.get(str(p.get("entity_id", "")))
+            tx, ty = self.get_visual(
+                str(p.get("entity_id", "")),
+                target.position if target else (0, 0),
+            )
+            roll = int(p.get("roll", 0))
+            if p.get("revived_with_1hp"):
+                text, color = "REVIVED!", (120, 255, 160)
+            elif p.get("is_dead"):
+                text, color = "DEAD", (200, 40, 40)
+            elif p.get("is_stabilized") and int(p.get("successes", 0)) >= 3:
+                text, color = f"SAVE {roll} STAB", (140, 200, 255)
+            elif roll >= 10:
+                text, color = f"SAVE {roll}", (120, 220, 140)
+            else:
+                text, color = f"FAIL {roll}", (255, 120, 80)
+            self.floats.append(
+                FloatingText(
+                    x=tx,
+                    y=ty - 16,
+                    text=text,
+                    color=color,
+                    large=True,
+                    delay=0.05,
+                )
+            )
+            return
+
     def update(self, dt: float) -> None:
         # Movement
         still_moving: list[MovementTween] = []
@@ -411,6 +524,10 @@ class VFXManager:
         for fx in self.heal_rings:
             fx.update(dt)
         self.heal_rings = [f for f in self.heal_rings if not f.done]
+
+        for fx in self.aoe_blasts:
+            fx.update(dt)
+        self.aoe_blasts = [f for f in self.aoe_blasts if not f.done]
 
         if self.shake is not None:
             self.shake.update(dt)
@@ -467,6 +584,30 @@ class VFXManager:
                 surf, (240, 220, 80, alpha // 2), (radius + 2, radius + 2), max(4, radius // 2), 2
             )
             surface.blit(surf, (int(ring.x - radius - 2) + ox, int(ring.y - radius - 2) + oy))
+
+        for blast in self.aoe_blasts:
+            t = blast.age / max(1e-6, blast.duration)
+            alpha = int(210 * (1.0 - t))
+            max_r = int(CELL * (0.6 + blast.radius_cells) * (0.35 + 0.75 * t))
+            surf = pygame.Surface((max_r * 2 + 8, max_r * 2 + 8), pygame.SRCALPHA)
+            pygame.draw.circle(
+                surf,
+                (*blast.color, alpha),
+                (max_r + 4, max_r + 4),
+                max_r,
+                4,
+            )
+            pygame.draw.circle(
+                surf,
+                (255, 220, 120, alpha // 2),
+                (max_r + 4, max_r + 4),
+                max(6, max_r // 2),
+                2,
+            )
+            surface.blit(
+                surf,
+                (int(blast.x - max_r - 4) + ox, int(blast.y - max_r - 4) + oy),
+            )
 
         for ft in self.floats:
             a = ft.alpha()

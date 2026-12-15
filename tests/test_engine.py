@@ -155,6 +155,24 @@ def test_initiative_order_uses_dex_mod():
     assert any(e.type == "InitiativeRolled" for e in engine.event_log)
 
 
+def test_initiative_tracker_orders_alive_then_dead():
+    a = _fighter("A", "t1", dex=18)
+    b = _fighter("B", "t2", dex=10)
+    engine = CombatEngine([a, b], rng_seed=1)
+    engine.start()
+    # Force known order: A then B
+    engine.initiative_order = [a, b]
+    tracker = engine.initiative_tracker()
+    assert tracker == [a, b]
+
+    a.hp = 0
+    a.is_permanently_dead = True
+    assert not a.is_alive
+    tracker2 = engine.initiative_tracker()
+    assert tracker2 == [b, a]
+    assert tracker2[0] is b and tracker2[-1] is a
+
+
 def test_execute_action_hit_and_miss_and_economy():
     attacker = _fighter("Hero", "good")
     target = _fighter("Orc", "bad")

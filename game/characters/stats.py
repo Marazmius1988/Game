@@ -43,6 +43,12 @@ class CharacterSheet:
     hit_die: int = 8
     speed_tiles: float = 1.0
     color: tuple[int, int, int] = (90, 180, 255)
+    equipped_weapon_id: str = ""
+    """Item id from data/items.json used as primary weapon in combat."""
+    companion_id: str = ""
+    """Stable id from data/companions.json when this sheet is a recruitable ally."""
+    combat_action_ids: list[str] = field(default_factory=list)
+    """Optional combat_engine action ids (overrides class defaults when set)."""
 
     def attack_bonus(self, ability: str | None = None) -> int:
         from game.combat.rules import proficiency_bonus

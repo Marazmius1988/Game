@@ -239,11 +239,22 @@ class TileMap:
                 baked.blit(bg, (lx, ly))
                 baked.blit(label, (lx + 4, ly + 2))
 
+        from game.gfx.character_sprites import blit_character
+
         npc_font = get_font("consolas", 11)
         for npc in self.npcs:
             px, py = npc.x * ts, npc.y * ts
-            pygame.draw.rect(baked, (90, 150, 200), (px + 8, py + 6, 16, 22))
-            pygame.draw.circle(baked, (230, 200, 170), (px + 16, py + 8), 5)
+            drawn = blit_character(
+                baked,
+                npc.id,
+                (px + ts // 2, py + ts - 2),
+                scale=2,
+                facing_right=True,
+                anchor="midbottom",
+            )
+            if not drawn:
+                pygame.draw.rect(baked, (90, 150, 200), (px + 8, py + 6, 16, 22))
+                pygame.draw.circle(baked, (230, 200, 170), (px + 16, py + 8), 5)
             label = npc_font.render(npc.name[:16], True, (235, 230, 220))
             baked.blit(label, (px - 4, py - 10))
 
