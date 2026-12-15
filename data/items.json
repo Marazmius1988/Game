@@ -2,19 +2,106 @@
   "items": [
     {
       "id": "shortsword",
-      "name": "Shortsword",
+      "name": "Короткий меч",
       "type": "weapon",
       "damage": "1d6",
       "ability": "str",
-      "notes": "MVP starter weapon"
+      "notes": "Стартовое оружие"
     },
     {
       "id": "leather_armor",
-      "name": "Leather Armor",
+      "name": "Кожаный доспех",
       "type": "armor",
       "ac_base": 11,
       "ac_ability": "dex",
-      "notes": "AC = 11 + DEX mod"
+      "notes": "AC = 11 + DEX"
+    },
+    {
+      "id": "barovian_wine_cup",
+      "name": "Бокал баровийского вина",
+      "type": "consumable",
+      "cost_cp": 1,
+      "notes": "В таверне Арик продаёт маленький бокал за 1 мм (MVP: осмотр)"
+    },
+    {
+      "id": "barovian_wine_jug",
+      "name": "Кувшин баровийского вина",
+      "type": "consumable",
+      "cost_sp": 1,
+      "notes": "Кувшин вина в таверне — 1 см"
+    },
+    {
+      "id": "shop_torch",
+      "name": "Факел",
+      "type": "gear",
+      "cost_gp": 0.1,
+      "price_multiplier": 10,
+      "max_list_gp": 25,
+      "notes": "Лавка Бильдрата: цена ×10 от списка PHB, только товары ≤25 зм"
+    },
+    {
+      "id": "shop_rope",
+      "name": "Верёвка (50 футов)",
+      "type": "gear",
+      "cost_gp": 1,
+      "price_multiplier": 10,
+      "max_list_gp": 25,
+      "notes": "Лавка Бильдрата: ×10, без торга"
+    },
+    {
+      "id": "shop_rations",
+      "name": "Сухой паёк",
+      "type": "gear",
+      "cost_gp": 0.5,
+      "price_multiplier": 10,
+      "max_list_gp": 25,
+      "notes": "Лавка Бильдрата"
+    },
+    {
+      "id": "blinsky_doll",
+      "name": "Сломанная кукла Блинского",
+      "type": "story",
+      "tags": ["gertruda", "blinsky"],
+      "notes": "Кукла из мешковины со злобным взглядом; бирка: «Нет веселья без Блинского!»"
+    },
+    {
+      "id": "morninglord_symbol",
+      "name": "Деревянный символ Утреннего Владыки",
+      "type": "holy_symbol",
+      "tags": ["morninglord"],
+      "notes": "Солнечный святой символ; в особняке и церкви"
+    },
+    {
+      "id": "kolyan_coffin",
+      "name": "Гроб Коляна Индировича",
+      "type": "story",
+      "tags": ["burial", "kolyan"],
+      "notes": "Простой деревянный гроб; тело бургомистра ждёт похорон на рассвете"
+    },
+    {
+      "id": "wilted_flowers",
+      "name": "Увядшие цветы",
+      "type": "prop",
+      "notes": "Лежат у гроба в особняке"
+    },
+    {
+      "id": "church_hatch_lock",
+      "name": "Люк в подвал (цепь и замок)",
+      "type": "story",
+      "tags": ["doru", "donavich"],
+      "notes": "Тяжёлый люк на цепи; ключ потерян; из подвала доносятся крики Дору"
+    },
+    {
+      "id": "oil_lamp",
+      "name": "Масляная лампа",
+      "type": "gear",
+      "notes": "Горит в спальне Донавича"
+    },
+    {
+      "id": "grave_marker",
+      "name": "Надгробие",
+      "type": "prop",
+      "notes": "Кладбище деревни Баровия"
     }
   ]
 }

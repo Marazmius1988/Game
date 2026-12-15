@@ -40,6 +40,7 @@ class Building:
     interactive: bool = True
     tags: tuple[str, ...] = field(default_factory=tuple)
     interact_hint: str = ""
+    interior_id: str = ""
 
     def contains(self, tx: int, ty: int) -> bool:
         return self.x <= tx < self.x + self.w and self.y <= ty < self.y + self.h
@@ -115,6 +116,7 @@ class TileMap:
                 interactive=bool(item.get("interactive", True)),
                 tags=tuple(item.get("tags", [])),
                 interact_hint=str(item.get("interact_hint", "")),
+                interior_id=str(item.get("interior_id") or item["id"]),
             )
             for item in data.get("buildings", [])
         ]

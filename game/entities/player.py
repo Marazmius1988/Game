@@ -8,9 +8,6 @@ from game import config
 from game.characters.stats import CharacterSheet
 from game.entities.entity import Entity
 from game.gfx.race_models import RaceModel, get_race_model
-from game.world.map import TileMap
-
-
 class Player(Entity):
     def __init__(self, x: float, y: float, sheet: CharacterSheet | None = None) -> None:
         self.sheet = sheet or CharacterSheet(name="Hero")
@@ -25,7 +22,7 @@ class Player(Entity):
         self._shadow = pygame.Surface((self.model.width, 6), pygame.SRCALPHA)
         pygame.draw.ellipse(self._shadow, (0, 0, 0, 70), self._shadow.get_rect())
 
-    def update(self, dt: float, keys: pygame.key.ScancodeWrapper, tilemap: TileMap | None = None) -> None:
+    def update(self, dt: float, keys: pygame.key.ScancodeWrapper, tilemap=None) -> None:
         dx = dy = 0.0
         if keys[pygame.K_a] or keys[pygame.K_LEFT]:
             dx -= 1
@@ -70,7 +67,7 @@ class Player(Entity):
         surface.blit(self._shadow, self._shadow.get_rect(center=(dest.centerx, dest.bottom - 2)))
         surface.blit(frame, dest)
 
-    def _blocked(self, tilemap: TileMap, x: float, y: float) -> bool:
+    def _blocked(self, tilemap, x: float, y: float) -> bool:
         half_w = self.w * 0.35
         half_h = self.h * 0.35
         points = (

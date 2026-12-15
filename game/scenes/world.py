@@ -12,6 +12,7 @@ from game.characters.stats import CharacterSheet
 from game.entities.player import Player
 from game.gfx.fonts import get_font
 from game.scenes.base import Scene
+from game.world.interior import has_interior
 from game.world.map import Building, TileMap
 
 
@@ -28,7 +29,7 @@ class WorldScene(Scene):
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD — ходить · E — войти/осмотреть · Esc — меню",
+            "WASD — ходить · E — войти · Esc — меню",
             True,
             config.COLOR_MUTED,
         )
@@ -64,15 +65,21 @@ class WorldScene(Scene):
         py = int(self.player.y // config.TILE_SIZE)
         return self.map.building_at(px, py, interactive_only=True)
 
-    def _interact(self) -> None:
+    def _interact(self) -> Optional[Scene]:
         building = self._nearby_building()
         if building is None:
             self._status_msg = "Здесь не к чему подойти."
             self._status_timer = 2.0
-            return
+            return None
+        interior_id = building.interior_id or building.id
+        if has_interior(interior_id):
+            from game.scenes.interior import InteriorScene
+
+            return InteriorScene(self, interior_id)
         hint = building.interact_hint or f"{building.name} (скоро)."
         self._status_msg = hint
         self._status_timer = 4.5
+        return None
 
     def _update_camera(self) -> None:
         self.camera_x = self.player.x - config.WINDOW_WIDTH / 2
@@ -91,7 +98,7 @@ class WorldScene(Scene):
 
                 return BootScene()
             if event.key == pygame.K_e:
-                self._interact()
+                return self._interact()
         return None
 
     def update(self, dt: float) -> Optional[Scene]:
@@ -103,6 +110,7 @@ class WorldScene(Scene):
             self._status_timer = max(0.0, self._status_timer - dt)
             if self._status_timer <= 0:
                 self._status_msg = ""
+        # refresh sheet HUD if needed
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -112,14 +120,17 @@ class WorldScene(Scene):
 
         surface.blit(self._get_vignette(surface.get_size()), (0, 0))
         surface.blit(self._campaign_line, (12, 12))
+        self._sheet_line = self._font.render(
+            self.player.sheet.summary_line(), True, (210, 200, 170)
+        )
         surface.blit(self._sheet_line, (12, 34))
         surface.blit(self._hint, (12, 56))
 
         building = self._nearby_building()
         if building is not None:
-            prompt = f"E — {building.name}"
+            prompt = f"E — войти: {building.name}"
             if building.chapter_area:
-                prompt = f"E — [{building.chapter_area}] {building.name}"
+                prompt = f"E — войти [{building.chapter_area}] {building.name}"
             surface.blit(self._label(self._poi_cache, prompt, (180, 160, 120)), (12, 80))
 
         if self._status_msg:
