@@ -65,6 +65,7 @@ def _party_to_dict(party: PartyState) -> dict[str, Any]:
         },
         "xp": int(party.xp),
         "companions": [_sheet_to_dict(c) for c in party.companions],
+        "looted_objects": sorted(party.looted_objects),
     }
 
 
@@ -93,6 +94,7 @@ def _party_from_dict(data: dict[str, Any]) -> PartyState:
         narrator=narr,
         xp=int(data.get("xp", 0)),
         companions=companions,
+        looted_objects=set(data.get("looted_objects") or []),
     )
 
 

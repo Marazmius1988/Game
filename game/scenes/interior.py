@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Optional, Sequence
 
 import pygame
@@ -9,6 +10,7 @@ import pygame
 from game import config
 from game.entities.player import Player
 from game.gameplay.dialogue import dialogue_id_for_npc
+from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gfx.fonts import get_font
 from game.gfx.party_hud import draw_party_roster
@@ -22,7 +24,14 @@ if TYPE_CHECKING:
 class InteriorScene(Scene):
     def __init__(self, world: "WorldScene", interior_id: str) -> None:
         self.world = world
-        self.interior: InteriorMap = get_interior(interior_id)
+        base = get_interior(interior_id)
+        # Per-visit copy so pickups do not mutate the global interior cache.
+        kept = [
+            o
+            for o in base.objects
+            if not world.party.has_looted(interior_id, o.id)
+        ]
+        self.interior: InteriorMap = replace(base, objects=kept, _baked=None)
         self.interior.ensure_baked()
         sx, sy = self.interior.spawn_pixels()
         self.player = Player(x=sx, y=sy, sheet=world.player.sheet)
@@ -30,7 +39,7 @@ class InteriorScene(Scene):
         self.camera_y = 0.0
         self._font = get_font("consolas", 16)
         self._hint = self._font.render(
-            "WASD · E — говорить/осмотреть/бой · F — напасть · J — журнал · Esc — выйти",
+            "WASD · E — осмотреть/взять · F — напасть · J — журнал/инвентарь · Esc — на улицу",
             True,
             config.COLOR_MUTED,
         )
@@ -38,6 +47,7 @@ class InteriorScene(Scene):
         self._msg_timer = 0.0
         self._cache: dict[str, pygame.Surface] = {}
         self._show_journal = False
+        self._journal = JournalPanel()
         self._pending_combat: str | None = None
         self._update_camera()
         refresh_narrator(
@@ -96,6 +106,11 @@ class InteriorScene(Scene):
             return None
         if party.flag("cleared_house_wrath"):
             return None
+        self._msg = (
+            "Дом не отпускает даром: гнев особняка! Победите, затем снова Esc — "
+            "на улицу к Розе («правда» → деревня)."
+        )
+        self._msg_timer = 5.0
         return self._start_combat("house_wrath")
 
     def _examine(self) -> Optional[Scene]:
@@ -132,14 +147,24 @@ class InteriorScene(Scene):
             return DialogueScene(self, obj.id)
         if obj.kind == "item" and obj.item_id:
             ok, msg = self.world.party.inventory.add(obj.item_id, 1)
-            self._msg = msg
-            self._msg_timer = 3.5
-            if ok and obj.item_id == "durst_journal":
-                self.world.party.set_flag("read_durst_journal")
-                self.world.party.quests.set_stage("death_house", 2)
-            elif ok and obj.item_id == "rose_ribbon":
-                self.world.party.set_flag("found_children_truth")
-                self.world.party.quests.set_stage("death_house", 2)
+            if ok:
+                self.world.party.mark_looted(self.interior.id, obj.id)
+                self.interior.objects = [o for o in self.interior.objects if o.id != obj.id]
+                self.interior._baked = None
+                self.interior.ensure_baked()
+                from game.gameplay.items_catalog import get_item
+
+                notes = get_item(obj.item_id).notes.strip()
+                if notes:
+                    msg = f"{msg} {notes}"
+                if obj.item_id == "durst_journal":
+                    self.world.party.set_flag("read_durst_journal")
+                    self.world.party.quests.set_stage("death_house", 2)
+                elif obj.item_id == "rose_ribbon":
+                    self.world.party.set_flag("found_children_truth")
+                    self.world.party.quests.set_stage("death_house", 2)
+            self._msg = msg if len(msg) < 160 else msg[:157] + "…"
+            self._msg_timer = 6.0
             refresh_narrator(
                 self.world.party,
                 location_id=self.world.campaign.location_id,
@@ -152,13 +177,16 @@ class InteriorScene(Scene):
             self.world.party.quests.set_stage("death_house", 2)
         if obj.id == "walter_secret":
             self.world.party.set_flag("learned_walter_secret")
+        if obj.id == "cult_mask":
+            self.world.party.set_flag("examined_cult_mask")
+            self.world.party.quests.set_stage("death_house", 2)
         refresh_narrator(
             self.world.party,
             location_id=self.world.campaign.location_id,
             interior_id=self.interior.id,
         )
         self._msg = obj.examine or obj.name
-        self._msg_timer = 5.0
+        self._msg_timer = 5.5
         return None
 
     def _try_assault(self) -> Optional[Scene]:
@@ -194,15 +222,35 @@ class InteriorScene(Scene):
                 continue
             if event.key == pygame.K_j:
                 self._show_journal = not self._show_journal
+                if self._show_journal:
+                    self._journal.reset()
                 continue
             if self._show_journal:
-                if event.key == pygame.K_ESCAPE:
-                    self._show_journal = False
+                keep, msg = self._journal.handle_key(
+                    event.key, self.world.party, self.player.sheet
+                )
+                self._show_journal = keep
+                if msg:
+                    self._msg = msg if len(msg) < 140 else msg[:137] + "…"
+                    self._msg_timer = 4.0
                 continue
             if event.key == pygame.K_ESCAPE:
                 wrath = self._maybe_house_wrath_on_exit()
                 if wrath is not None:
                     return wrath
+                # Soft guidance: leaving the manor ≠ leaving the prologue location
+                if not self.world.party.flag("death_house_escaped"):
+                    if self.world.party.flag("death_house_ritual_seen"):
+                        self.world._status_msg = (
+                            "Вы на улице у дома. Поговорите с Розой: «Мы знаем правду» — "
+                            "тогда туман откроет путь в деревню."
+                        )
+                    else:
+                        self.world._status_msg = (
+                            "Вы вышли из особняка, но пролог ещё не завершён: "
+                            "подвал → ритуал → Роза. Esc в мире — пауза, не побег из долины."
+                        )
+                    self.world._status_timer = 6.0
                 return self._exit_to_world()
             if event.key == pygame.K_e:
                 return self._examine()
@@ -262,27 +310,6 @@ class InteriorScene(Scene):
         draw_gm_bar(surface, self.world.party)
 
         if self._show_journal:
-            self._draw_journal(surface)
-
-    def _draw_journal(self, surface: pygame.Surface) -> None:
-        panel = pygame.Surface((560, 420), pygame.SRCALPHA)
-        panel.fill((8, 10, 16, 240))
-        surface.blit(panel, (100, 80))
-        surface.blit(self._label("Журнал заданий", config.COLOR_ACCENT), (120, 100))
-        y = 140
-        lines = self.world.party.quests.lines()
-        if not lines:
-            surface.blit(self._label("Пока нет заданий.", config.COLOR_MUTED), (120, y))
-        for line in lines:
-            surface.blit(self._label(line[:70], config.COLOR_TEXT), (120, y))
-            y += 24
-        y += 12
-        surface.blit(self._label("Инвентарь:", (200, 180, 120)), (120, y))
-        y += 24
-        for item_id, qty in self.world.party.inventory.stacks.items():
-            from game.gameplay.items_catalog import get_item
-
-            it = get_item(item_id)
-            surface.blit(self._label(f"- {it.name} x{qty}", config.COLOR_MUTED), (120, y))
-            y += 22
-        surface.blit(self._label("J/Esc — закрыть", config.COLOR_MUTED), (120, 460))
+            self._journal.draw(
+                surface, self.world.party, self.player.sheet, self._label
+            )

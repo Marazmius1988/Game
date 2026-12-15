@@ -655,10 +655,10 @@ DIALOGUES: dict[str, dict] = {
                 ),
                 "actions": [
                     {"op": "set_flag", "flag": "death_house_ritual_seen"},
-                    {"op": "set_quest_stage", "quest": "death_house", "stage": 3},
+                    {"op": "set_quest_stage", "quest": "death_house", "stage": 4},
                     {"op": "remember", "topic": "ritual_seen"},
                 ],
-                "choices": [{"text": "Подняться к живым.", "next": "END"}],
+                "choices": [{"text": "К Розе — сказать правду и уйти в деревню.", "next": "END"}],
             },
             "again": {
                 "text": "Круг уже сказал своё. Дом ждёт, когда вы уйдёте к деревне.",

@@ -32,6 +32,8 @@ class PartyState:
     """Accumulated XP (milestones may still gate level-ups)."""
     companions: list["CharacterSheet"] = field(default_factory=list)
     """Extra combatants beyond the lead hero on WorldScene / InteriorScene."""
+    looted_objects: set[str] = field(default_factory=set)
+    """Keys ``interior_id:object_id`` for floor pickups already taken."""
 
     def remembered(self, npc_id: str, topic: str) -> bool:
         return topic in self.npc_memory.get(npc_id, set())
@@ -44,6 +46,15 @@ class PartyState:
 
     def set_flag(self, name: str, value: bool = True) -> None:
         self.flags[name] = value
+
+    def loot_key(self, interior_id: str, object_id: str) -> str:
+        return f"{interior_id}:{object_id}"
+
+    def has_looted(self, interior_id: str, object_id: str) -> bool:
+        return self.loot_key(interior_id, object_id) in self.looted_objects
+
+    def mark_looted(self, interior_id: str, object_id: str) -> None:
+        self.looted_objects.add(self.loot_key(interior_id, object_id))
 
     @property
     def party_size(self) -> int:
