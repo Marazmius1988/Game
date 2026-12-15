@@ -238,6 +238,7 @@ Game/
 | 2026-12-15 | ПКМ-инспектор + mute V; SFX на Attack/AOE/Heal/End | Тактильный отклик без внешних .wav |
 | 2026-12-15 | Метла: `broom_closet` вместо `narrow_bridge`; flee Esc×2 в embedded | `narrow_bridge` запирал мили без пути; soft hazard не должен softlock |
 | 2026-12-16 | ЛКМ по врагу: сближение+атака; VFX ждёт ход ИИ; доспех AC14/HP14 | Молчаливый OutOfRange = «0 урона»; урон рисовался до анимации хода |
+| 2026-12-16 | Builder: массив 15/14/13 + class kit первым; fire_bolt 1d10+3 | Flat 10s давали +2 to-hit; shortsword перекрывал longsword/fire_bolt |
 
 ## Next (suggested order)
 

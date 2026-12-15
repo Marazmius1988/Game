@@ -6,9 +6,48 @@ from game import config
 from game.characters.catalog import ClassDef, RaceDef, get_class, get_race
 from game.characters.stats import ABILITIES, AbilityScores, CharacterSheet
 
+# Level-1 MVP array (before racial bonuses): primary 15, CON 14, DEX 12–13, rest 10.
+# Matches companion quality (Ismark STR 16) instead of flat 10s everywhere.
+_SCORE_PRIMARY = 15
+_SCORE_CON = 14
+_SCORE_DEX = 13
+_SCORE_OFF = 12
+_SCORE_DUMP = 10
+
 
 def _clamp(score: int) -> int:
     return max(config.ABILITY_MIN, min(config.ABILITY_MAX, score))
+
+
+def _base_scores_for_class(klass: ClassDef) -> dict[str, int]:
+    """Assign a readable level-1 array keyed to class role."""
+    scores = {ability: _SCORE_DUMP for ability in ABILITIES}
+    primary = (klass.primary_ability or klass.attack_ability or "str").lower()
+    attack = (klass.attack_ability or primary).lower()
+    if primary not in scores:
+        primary = "str"
+    if attack not in scores:
+        attack = primary
+
+    scores[primary] = _SCORE_PRIMARY
+    if "con" != primary:
+        scores["con"] = _SCORE_CON
+    else:
+        # Barbarian-like: CON is primary — keep a solid STR for weapons
+        scores["str"] = max(scores["str"], _SCORE_CON)
+
+    if "dex" != primary:
+        scores["dex"] = max(scores["dex"], _SCORE_DEX if klass.ac_ability == "dex" else _SCORE_OFF)
+
+    # Weapon ability if different from primary (e.g. cleric WIS primary, mace STR)
+    if attack != primary:
+        scores[attack] = max(scores[attack], _SCORE_OFF)
+
+    # Casters still swing a STR mace / backup blade at a usable bonus
+    if primary in {"int", "wis", "cha"}:
+        scores["str"] = max(scores["str"], 14)
+
+    return scores
 
 
 def build_character(
@@ -28,7 +67,7 @@ def build_from_defs(
     name: str = "Hero",
     level: int = 1,
 ) -> CharacterSheet:
-    scores = {ability: config.ABILITY_DEFAULT for ability in ABILITIES}
+    scores = _base_scores_for_class(klass)
     for ability, bonus in race.ability_bonuses.items():
         if ability in scores:
             scores[ability] = _clamp(scores[ability] + bonus)
@@ -42,6 +81,8 @@ def build_from_defs(
         armor_class = klass.base_ac + abilities.modifier(klass.ac_ability)
     else:
         armor_class = klass.base_ac
+
+    weapon = str(klass.starting_weapon_id or "").strip()
 
     return CharacterSheet(
         name=name,
@@ -57,5 +98,5 @@ def build_from_defs(
         attack_ability=klass.attack_ability,
         hit_die=klass.hit_die,
         color=race.color,
-        equipped_weapon_id=str(klass.starting_weapon_id or "shortsword"),
+        equipped_weapon_id=weapon,
     )

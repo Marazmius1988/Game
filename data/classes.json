@@ -9,9 +9,9 @@
       "attack_ability": "int",
       "base_ac": 10,
       "ac_ability": "dex",
-      "starting_weapon_id": "shortsword",
+      "starting_weapon_id": "",
       "playable": true,
-      "notes": "MVP: без слотов заклинаний — атака через INT"
+      "notes": "MVP: без слотов заклинаний — атака через INT; без короткого меча в слоте 1"
     },
     {
       "id": "warrior",
@@ -22,9 +22,9 @@
       "attack_ability": "str",
       "base_ac": 14,
       "ac_ability": null,
-      "starting_weapon_id": "shortsword",
+      "starting_weapon_id": "",
       "playable": true,
-      "notes": "MVP: фиксированный AC 14"
+      "notes": "MVP: фиксированный AC 14; оружие из class kit (longsword)"
     },
     {
       "id": "rogue",
@@ -48,9 +48,9 @@
       "attack_ability": "wis",
       "base_ac": 14,
       "ac_ability": null,
-      "starting_weapon_id": "shortsword",
+      "starting_weapon_id": "",
       "playable": true,
-      "notes": "MVP: без слотов — атака через WIS / булава"
+      "notes": "MVP: без слотов — булава (STR) + лечение (WIS)"
     },
     {
       "id": "barbarian",
@@ -61,9 +61,9 @@
       "attack_ability": "str",
       "base_ac": 13,
       "ac_ability": "dex",
-      "starting_weapon_id": "shortsword",
+      "starting_weapon_id": "",
       "playable": true,
-      "notes": "MVP: AC 13 + DEX (без доспеха)"
+      "notes": "MVP: AC 13 + DEX (без доспеха); секира из class kit"
     },
     {
       "id": "ranger",

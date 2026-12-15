@@ -107,11 +107,11 @@
     "name": "Огненный снаряд",
     "action_type": "action",
     "ability": "int",
-    "damage_formula": "1d10",
+    "damage_formula": "1d10+3",
     "damage_type": "fire",
     "range_cells": 12,
     "is_attack": true,
-    "description": "Заговор мага: одиночная огненная атака"
+    "description": "Заговор мага: одиночная огненная атака (мод. ИНТ в формуле MVP)"
   },
   "burning_hands": {
     "name": "Огненные ладони",
@@ -203,7 +203,7 @@
     "name": "Секира",
     "action_type": "action",
     "ability": "str",
-    "damage_formula": "1d12+4",
+    "damage_formula": "1d12+3",
     "damage_type": "slashing",
     "range_cells": 1,
     "is_attack": true,
@@ -213,7 +213,7 @@
     "name": "Безрассудный удар",
     "action_type": "bonus_action",
     "ability": "str",
-    "damage_formula": "1d6+4",
+    "damage_formula": "1d6+3",
     "damage_type": "slashing",
     "range_cells": 1,
     "cooldown_turns": 1,
