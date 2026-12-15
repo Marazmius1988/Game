@@ -122,7 +122,7 @@ Game/
     characters.json           # каст сценария: раса/класс/внешность
     actions.json, templates.json, maps.json   # контент combat_engine
     maps/village_barovia.json, maps/death_house.json
-  tests/                  # pytest (184)
+  tests/                  # pytest (187)
   saves/                  # локальные сейвы (не в git)
 ```
 
