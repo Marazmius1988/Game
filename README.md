@@ -114,8 +114,8 @@ Game/
     scenes/               # Boot, Intro, Create, World, Interior, Combat,
                           # Dialogue, Shop, EncounterEvent
     world/                # map, interior, death_house
-    gfx/                  # pixel_art, animator, atmosphere, tiles, buildings,
-                          # interiors, character_sprites, prop_icons, hud_panel
+    gfx/                  # pixel_art, animator, atmosphere, hud_layout, nameplates,
+                          # tiles, buildings, interiors, character_sprites, prop_icons, hud_panel
   data/
     campaign.json, locations.json, game_master.json
     races.json, classes.json, items.json, monsters.json, companions.json
@@ -159,7 +159,9 @@ Game/
 | `interiors.py` | Выпечка комнат (стены, пол, мебель) под `tile_size` |
 | `prop_icons.py` | Предметы по имени (бокал, очаг, факел, алтарь…) |
 | `character_sprites.py` | Шаблоны 24×24: 4 idle / 4 walk / 3 attack / 2 hurt + портрет 32×32 |
-| `hud_panel.py` | Непрозрачные панели HUD без наложений текста |
+| `hud_panel.py` | Непрозрачные панели HUD + wrap текста под ширину gutter |
+| `hud_layout.py` | Letterbox-якоря: текст в пустых полях, не поверх карты |
+| `nameplates.py` | Подписи НПС с фоном и разведением при пересечении |
 
 ### Simplified D&D (MVP)
 
@@ -189,7 +191,7 @@ Game/
 
 ## Status (2026-12-16)
 
-**Сделано (актуальный `main` после merge `dev-modern-pixelart`)**
+**Сделано (актуальный `main` после merge `dev-hud-letterbox`)**
 
 *Кампания / мир*
 - Каркас pygame, расы/классы, кости, готический UI; Quick start (Windows).
@@ -280,7 +282,7 @@ Game/
 
 ## Next (suggested order)
 
-1. Плейтест свежего `main` (анимации на карте, свет в таверне, портреты, бой: walk/attack/hurt).
+1. Плейтест свежего `main` (HUD справа на Доме смерти; Роза/Торн без наложений имён; анимации/портреты/бой).
 2. Следующая локация по одной: лагерь Вистани / Мадам Ева → Валлаки… (без «всего модуля сразу»).
 3. ¾ cover / Ready / Shield; volume в меню; живые спрайты спутников на карте.
 
