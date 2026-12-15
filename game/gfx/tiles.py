@@ -1,4 +1,4 @@
-"""Procedural ground textures for Barovia maps — high-detail, distinct kinds."""
+"""Procedural 32×32 Barovian ground textures — grass tufts, cobbles, fog, graves."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from functools import lru_cache
 import pygame
 
 from game import config
+from game.gfx import pixel_art as pa
 
 
 def _hash(x: int, y: int, salt: int = 0) -> int:
@@ -15,152 +16,161 @@ def _hash(x: int, y: int, salt: int = 0) -> int:
     return n
 
 
-def _shade(color: tuple[int, int, int], delta: int) -> tuple[int, int, int]:
-    return (
-        max(0, min(255, color[0] + delta)),
-        max(0, min(255, color[1] + delta)),
-        max(0, min(255, color[2] + delta)),
-    )
-
-
-def _speckle(surf: pygame.Surface, base: tuple[int, int, int], tx: int, ty: int, salt: int, chance: int) -> None:
-    size = surf.get_width()
-    for i in range(size):
-        for j in range(size):
-            h = _hash(tx * size + i, ty * size + j, salt) % 100
-            if h < chance:
-                surf.set_at((i, j), _shade(base, -14 if h % 2 else 12))
-
-
 @lru_cache(maxsize=512)
 def ground_tile(kind: str, tx: int, ty: int, size: int | None = None) -> pygame.Surface:
     size = size or config.TILE_SIZE
+    # Art at 32 then NN-scale if needed
+    art = _paint(kind, tx, ty, 32)
+    if size == 32:
+        return art
+    return pygame.transform.scale(art, (size, size))
+
+
+def _paint(kind: str, tx: int, ty: int, size: int) -> pygame.Surface:
     surf = pygame.Surface((size, size))
-
     if kind == "road":
-        base = (68, 60, 50)
-        surf.fill(base)
-        # cobblestones in a grid, offset every other row
-        cw, ch = max(6, size // 5), max(4, size // 6)
-        for row, y in enumerate(range(1, size - 1, ch + 1)):
-            ox = (cw // 2) if row % 2 else 0
-            for x in range(1 - ox, size - 1, cw + 1):
-                rx = max(1, min(size - cw - 1, x + ox))
-                stone = _shade(base, (_hash(tx + rx, ty + y, 2) % 17) - 8)
-                pygame.draw.ellipse(surf, stone, (rx, y, cw, ch))
-                pygame.draw.ellipse(surf, _shade(stone, -22), (rx, y, cw, ch), 1)
-                # highlight
-                pygame.draw.arc(surf, _shade(stone, 18), (rx + 1, y, cw - 2, ch // 2), 0.2, 2.8, 1)
-        # muddy center wear
-        pygame.draw.line(surf, _shade(base, 10), (0, size // 2), (size, size // 2), 2)
-        pygame.draw.line(surf, _shade(base, -8), (0, size // 2 + 2), (size, size // 2 + 2), 1)
-
+        _road(surf, tx, ty, size)
     elif kind == "grass":
-        base = (38, 54, 32)
-        dark = (28, 42, 24)
-        lit = (52, 72, 40)
-        surf.fill(base)
-        for i in range(0, size, 2):
-            for j in range(0, size, 2):
-                h = _hash(tx * size + i, ty * size + j, 3) % 100
-                if h < 45:
-                    surf.set_at((i, j), lit if h % 2 else dark)
-        # grass blades
-        for k in range(size // 2):
-            bx = _hash(tx, ty, 20 + k) % (size - 2)
-            by = _hash(ty, tx, 40 + k) % (size - 4) + 2
-            tall = 3 + (_hash(tx + k, ty, 9) % 4)
-            col = lit if k % 3 else dark
-            pygame.draw.line(surf, col, (bx, by), (bx - 1 + (k % 3), by - tall), 1)
-        # occasional dead leaf / dirt
-        if _hash(tx, ty, 99) % 5 == 0:
-            pygame.draw.ellipse(surf, (70, 55, 35), (size // 3, size // 2, 5, 3))
-
+        _grass(surf, tx, ty, size)
     elif kind == "fog":
-        base = (78, 86, 96)
-        surf.fill(base)
-        _speckle(surf, base, tx, ty, 77, 35)
-        # layered mist bands
-        for k in range(4):
-            ox = (_hash(tx, ty, 90 + k) % max(1, size - 16))
-            oy = (_hash(ty, tx, 40 + k) % max(1, size - 12))
-            w = 12 + (k % 3) * 4
-            h = 6 + (k % 2) * 3
-            pygame.draw.ellipse(surf, _shade(base, 28 - k * 4), (ox, oy, w, h))
-            pygame.draw.ellipse(surf, _shade(base, 14), (ox + 2, oy + 1, w - 4, h - 2))
-        # cold blue tint fringe
-        pygame.draw.rect(surf, _shade(base, -20), (0, 0, size, size), 1)
-
+        _fog(surf, tx, ty, size)
     elif kind == "grave":
-        base = (46, 50, 42)
-        surf.fill(base)
-        _speckle(surf, base, tx, ty, 5, 28)
-        # soil mounds
-        pygame.draw.ellipse(surf, _shade(base, -12), (4, size // 2, size - 8, size // 3))
-        pygame.draw.ellipse(surf, _shade(base, 8), (8, size // 2 + 2, size // 2, size // 5))
-        # moss clumps
-        pygame.draw.circle(surf, (55, 72, 48), (8, size - 8), 4)
-        pygame.draw.circle(surf, (48, 64, 42), (size - 9, 9), 3)
-        pygame.draw.circle(surf, (60, 78, 50), (size // 2, size - 6), 2)
-        # bone / pebble flecks
-        for k in range(3):
-            px = 4 + (_hash(tx, ty, 60 + k) % (size - 8))
-            py = 4 + (_hash(ty, tx, 70 + k) % (size - 8))
-            pygame.draw.rect(surf, (150, 145, 130), (px, py, 2, 1))
-
+        _grave(surf, tx, ty, size)
     else:
-        surf.fill((30, 30, 30))
-
+        surf.fill(pa.PALETTE["void"])
     return surf
+
+
+def _road(surf: pygame.Surface, tx: int, ty: int, size: int) -> None:
+    base = pa.PALETTE["cobble"]
+    surf.fill(base)
+    cw, ch = 7, 5
+    for row, y in enumerate(range(1, size - 1, ch + 1)):
+        ox = (cw // 2) if row % 2 else 0
+        for x in range(1 - ox, size - 1, cw + 1):
+            rx = max(1, min(size - cw - 1, x + ox))
+            stone = pa.shade(base, (_hash(tx + rx, ty + y, 2) % 17) - 8)
+            pygame.draw.ellipse(surf, stone, (rx, y, cw, ch))
+            pygame.draw.ellipse(surf, pa.shade(stone, -22), (rx, y, cw, ch), 1)
+            pygame.draw.arc(surf, pa.shade(stone, 18), (rx + 1, y, cw - 2, max(2, ch // 2)), 0.2, 2.8, 1)
+            # crack
+            if _hash(tx + rx, ty + y, 9) % 7 == 0:
+                pygame.draw.line(
+                    surf,
+                    pa.PALETTE["slate_deep"],
+                    (rx + 1, y + ch // 2),
+                    (rx + cw - 2, y + ch // 2 + 1),
+                    1,
+                )
+    # wet center channel
+    pygame.draw.line(surf, pa.shade(base, 12), (0, size // 2), (size, size // 2), 2)
+    pygame.draw.line(surf, pa.PALETTE["slate_deep"], (0, size // 2 + 2), (size, size // 2 + 2), 1)
+    # edge transition darker
+    pygame.draw.rect(surf, pa.shade(base, -18), (0, 0, size, size), 1)
+
+
+def _grass(surf: pygame.Surface, tx: int, ty: int, size: int) -> None:
+    base = pa.PALETTE["moss"]
+    dark = pa.PALETTE["moss_deep"]
+    lit = pa.PALETTE["moss_lit"]
+    surf.fill(base)
+    for i in range(0, size, 2):
+        for j in range(0, size, 2):
+            h = _hash(tx * size + i, ty * size + j, 3) % 100
+            if h < 40:
+                surf.set_at((i, j), lit if h % 2 else dark)
+    for k in range(size // 2 + 4):
+        bx = _hash(tx, ty, 20 + k) % (size - 2)
+        by = _hash(ty, tx, 40 + k) % (size - 4) + 2
+        tall = 3 + (_hash(tx + k, ty, 9) % 5)
+        col = lit if k % 3 else dark
+        pygame.draw.line(surf, col, (bx, by), (bx - 1 + (k % 3), by - tall), 1)
+        # flower
+        if k % 11 == 0:
+            pygame.draw.circle(surf, pa.PALETTE["wine_lit"], (bx, by - tall), 1)
+        elif k % 13 == 0:
+            pygame.draw.circle(surf, pa.PALETTE["amber"], (bx, by - tall), 1)
+
+
+def _fog(surf: pygame.Surface, tx: int, ty: int, size: int) -> None:
+    base = pa.PALETTE["slate"]
+    surf.fill(base)
+    for i in range(size):
+        for j in range(size):
+            h = _hash(tx * size + i, ty * size + j, 77) % 100
+            if h < 35:
+                surf.set_at((i, j), pa.shade(base, 18 if h < 18 else -14))
+    for k in range(4):
+        ox = _hash(tx, ty, 90 + k) % max(1, size - 16)
+        oy = _hash(ty, tx, 40 + k) % max(1, size - 12)
+        pygame.draw.ellipse(
+            surf,
+            pa.shade(pa.PALETTE["mist"], 10 - k * 3),
+            (ox, oy, 14 + k * 3, 7 + k),
+        )
+    pygame.draw.rect(surf, pa.PALETTE["navy"], (0, 0, size, size), 1)
+
+
+def _grave(surf: pygame.Surface, tx: int, ty: int, size: int) -> None:
+    base = (46, 50, 42)
+    surf.fill(base)
+    for i in range(size):
+        for j in range(size):
+            if _hash(tx * size + i, ty * size + j, 5) % 100 < 22:
+                surf.set_at((i, j), pa.shade(base, -15))
+    pygame.draw.ellipse(surf, pa.shade(base, -12), (4, size // 2, size - 8, size // 3))
+    pygame.draw.circle(surf, pa.PALETTE["moss_lit"], (8, size - 8), 4)
+    pygame.draw.circle(surf, pa.PALETTE["moss"], (size - 9, 9), 3)
+    # tiny bone flecks
+    for k in range(3):
+        px = 4 + (_hash(tx, ty, 60 + k) % (size - 8))
+        py = 4 + (_hash(ty, tx, 70 + k) % (size - 8))
+        pygame.draw.rect(surf, pa.PALETTE["bone"], (px, py, 2, 1))
 
 
 @lru_cache(maxsize=256)
 def tree_sprite(variant: int = 0, size: int | None = None) -> pygame.Surface:
     size = size or config.TILE_SIZE
-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
-    trunk = (72, 50, 32)
-    bark = (50, 34, 22)
-    leaf_dark = (22, 42, 26)
-    leaf = (34, 58, 34)
-    leaf_lit = (50, 78, 46)
-    dead = (70, 62, 48)
+    art = pa.canvas(32, 32)
+    trunk = pa.PALETTE["wood"]
+    bark = pa.PALETTE["wood_deep"]
+    leaf_dark = pa.PALETTE["moss_deep"]
+    leaf = pa.PALETTE["moss"]
+    leaf_lit = pa.PALETTE["leaf"]
+    dead = pa.PALETTE["plank"]
 
-    # trunk with bark lines
-    pygame.draw.rect(surf, trunk, (size // 2 - 3, size - 14, 6, 13))
-    pygame.draw.line(surf, bark, (size // 2 - 1, size - 13), (size // 2 - 1, size - 2), 1)
-    pygame.draw.line(surf, bark, (size // 2 + 1, size - 12), (size // 2 + 1, size - 3), 1)
+    pa.fill_rect(art, 14, 18, 5, 13, trunk)
+    pa.put(art, 15, 20, bark)
+    pa.put(art, 16, 22, bark)
 
     if variant % 3 == 0:
-        # Barovian pine — layered triangles
-        layers = [
-            (leaf_dark, 2, size - 14, size - 4),
-            (leaf, 5, size - 16, size - 8),
-            (leaf_lit, 8, size - 14, size - 12),
-        ]
-        for col, top, bot_y, half in layers:
+        for top, bot, half, col in (
+            (2, 18, 12, leaf_dark),
+            (5, 16, 9, leaf),
+            (8, 14, 6, leaf_lit),
+        ):
             pygame.draw.polygon(
-                surf,
+                art,
                 col,
-                [(size // 2, top), (size // 2 + half, bot_y), (size // 2 - half, bot_y)],
+                [(16, top), (16 + half, bot), (16 - half, bot)],
             )
     elif variant % 3 == 1:
-        # oak canopy
-        pygame.draw.circle(surf, leaf_dark, (size // 2, size // 2 - 2), 12)
-        pygame.draw.circle(surf, leaf, (size // 2 - 3, size // 2 - 4), 9)
-        pygame.draw.circle(surf, leaf_lit, (size // 2 + 4, size // 2 - 6), 5)
-        pygame.draw.circle(surf, leaf_dark, (size // 2 + 2, size // 2 + 2), 6)
-        # hanging moss
-        pygame.draw.line(surf, (60, 80, 50), (size // 2 - 6, size // 2 + 4), (size // 2 - 6, size // 2 + 10), 1)
-        pygame.draw.line(surf, (60, 80, 50), (size // 2 + 5, size // 2 + 3), (size // 2 + 5, size // 2 + 9), 1)
+        pygame.draw.circle(art, leaf_dark, (16, 14), 12)
+        pygame.draw.circle(art, leaf, (13, 12), 9)
+        pygame.draw.circle(art, leaf_lit, (20, 10), 5)
+        pygame.draw.line(art, pa.PALETTE["moss_lit"], (10, 18), (10, 24), 1)
+        pygame.draw.line(art, pa.PALETTE["moss_lit"], (22, 17), (22, 23), 1)
     else:
-        # dead / leafless
-        pygame.draw.line(surf, dead, (size // 2, 4), (size // 2, size - 14), 2)
-        pygame.draw.line(surf, dead, (size // 2, 10), (size // 2 - 8, 4), 2)
-        pygame.draw.line(surf, dead, (size // 2, 12), (size // 2 + 9, 5), 2)
-        pygame.draw.line(surf, dead, (size // 2, 16), (size // 2 - 6, 12), 1)
-        pygame.draw.line(surf, dead, (size // 2, 16), (size // 2 + 7, 11), 1)
-        pygame.draw.circle(surf, leaf_dark, (size // 2 - 4, 14), 3)
-    return surf
+        pygame.draw.line(art, dead, (16, 4), (16, 18), 2)
+        pygame.draw.line(art, dead, (16, 10), (8, 4), 2)
+        pygame.draw.line(art, dead, (16, 12), (25, 5), 2)
+        pygame.draw.circle(art, leaf_dark, (12, 14), 3)
+
+    art = pa.apply_top_left_highlight(art)
+    # Keep exact tile size (no outline grow) so overlays align to the grid.
+    if size != 32:
+        return pygame.transform.scale(art, (size, size))
+    return art
 
 
 TILE_KIND = {
@@ -168,5 +178,5 @@ TILE_KIND = {
     1: "grass",
     3: "fog",
     4: "grave",
-    5: "tree",  # grass under + tree overlay; solid
+    5: "tree",
 }

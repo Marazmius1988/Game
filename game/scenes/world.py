@@ -14,6 +14,7 @@ from game.gameplay.dialogue import dialogue_id_for_npc
 from game.gameplay.journal_panel import JournalPanel
 from game.gameplay.narrator import draw_gm_bar, refresh_narrator, tick_narrator
 from game.gameplay.party import PartyState
+from game.gfx.atmosphere import Atmosphere, default_outdoor
 from game.gfx.fonts import get_font
 from game.gfx.hud_panel import blit_panel_lines
 from game.gfx.party_hud import draw_party_roster
@@ -49,6 +50,7 @@ class WorldScene(Scene):
         self._poi_cache: dict[str, pygame.Surface] = {}
         self._msg_cache: dict[str, pygame.Surface] = {}
         self._vignette: pygame.Surface | None = None
+        self.atmosphere: Atmosphere = default_outdoor()
         self._status_msg = ""
         self._status_timer = 0.0
         self._show_journal = False
@@ -234,6 +236,9 @@ class WorldScene(Scene):
         keys = pygame.key.get_pressed()
         self.player.update(dt, keys, self.map)
         self._update_camera()
+        self.atmosphere.update(
+            dt, width=config.WINDOW_WIDTH, height=config.WINDOW_HEIGHT
+        )
         tick_narrator(self.party, dt)
         if self._status_timer > 0:
             self._status_timer = max(0.0, self._status_timer - dt)
@@ -271,7 +276,9 @@ class WorldScene(Scene):
         surface.fill((18, 16, 20))
         self.map.draw(surface, self.camera_x, self.camera_y)
         self.player.draw(surface, self.camera_x, self.camera_y)
-
+        self.atmosphere.draw(
+            surface, camera_x=self.camera_x, camera_y=self.camera_y
+        )
         surface.blit(self._get_vignette(surface.get_size()), (0, 0))
         self._sheet_line = self._font.render(
             self.player.sheet.summary_line(), True, (210, 200, 170)

@@ -64,16 +64,42 @@ class UnitInspector:
 
         cy = y + 12
         team = "Игрок" if ent.team == PLAYER_TEAM else ("Враг" if ent.team == ENEMY_TEAM else ent.team)
-        surface.blit(self._title.render(ent.name, True, COLOR_ACCENT), (x + 12, cy))
-        cy += 26
-        surface.blit(self._small.render(f"Команда: {team}", True, COLOR_MUTED), (x + 12, cy))
-        cy += 18
-        if ent.visual_id:
-            surface.blit(
-                self._small.render(f"Вид: {ent.visual_id}", True, COLOR_MUTED),
-                (x + 12, cy),
-            )
+        # Procedural portrait
+        from game.gfx.character_sprites import get_sprite_for_visual
+        from game.gameplay.characters_catalog import resolve_visual_id
+
+        raw_vid = getattr(ent, "visual_id", "") or ""
+        if raw_vid.startswith("pc:"):
+            vid = raw_vid
+        else:
+            vid = resolve_visual_id(entity_name=ent.name, visual_id=raw_vid) or raw_vid
+        spr = get_sprite_for_visual(vid, scale=2, fallback_team_player=(ent.team == PLAYER_TEAM))
+        if spr is not None:
+            portrait = spr.portrait()
+            big = pygame.transform.scale(portrait, (64, 64))
+            surface.blit(big, (x + 12, cy))
+            surface.blit(self._title.render(ent.name, True, COLOR_ACCENT), (x + 88, cy))
+            cy += 28
+            surface.blit(self._small.render(f"Команда: {team}", True, COLOR_MUTED), (x + 88, cy))
             cy += 18
+            if ent.visual_id:
+                surface.blit(
+                    self._small.render(f"Вид: {ent.visual_id}", True, COLOR_MUTED),
+                    (x + 88, cy),
+                )
+                cy += 18
+            cy = max(cy, y + 12 + 72)
+        else:
+            surface.blit(self._title.render(ent.name, True, COLOR_ACCENT), (x + 12, cy))
+            cy += 26
+            surface.blit(self._small.render(f"Команда: {team}", True, COLOR_MUTED), (x + 12, cy))
+            cy += 18
+            if ent.visual_id:
+                surface.blit(
+                    self._small.render(f"Вид: {ent.visual_id}", True, COLOR_MUTED),
+                    (x + 12, cy),
+                )
+                cy += 18
 
         hp = f"HP {ent.hp}/{ent.max_hp}   AC {ent.ac}   Speed {ent.speed} кл."
         surface.blit(self._font.render(hp, True, COLOR_TEXT), (x + 12, cy))

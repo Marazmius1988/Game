@@ -252,9 +252,18 @@ class VFXManager:
     heal_rings: list[HealRing] = field(default_factory=list)
     aoe_blasts: list[AoeBlast] = field(default_factory=list)
     shake: ScreenShake | None = None
+    pose_book: object | None = None  # CombatPoseBook (lazy)
+    atmosphere: object | None = None  # Atmosphere (lazy, combat mode)
     _fonts_ready: bool = False
     font: pygame.font.Font | None = None
     font_lg: pygame.font.Font | None = None
+
+    def _poses(self):
+        if self.pose_book is None:
+            from game.gfx.animator import CombatPoseBook
+
+            self.pose_book = CombatPoseBook()
+        return self.pose_book
 
     def _ensure_fonts(self) -> None:
         if self._fonts_ready:
@@ -273,6 +282,8 @@ class VFXManager:
         self.heal_rings.clear()
         self.aoe_blasts.clear()
         self.shake = None
+        if self.pose_book is not None:
+            self.pose_book.poses.clear()  # type: ignore[attr-defined]
 
     def sync_entities(self, entities: Sequence[Entity]) -> None:
         """Snap visuals to logical positions (call after encounter build / restart)."""
@@ -388,6 +399,15 @@ class VFXManager:
                     break
             hit = bool(p.get("hit"))
             is_crit = bool(p.get("is_crit"))
+            face_right = tx >= ax
+            self._poses().trigger_attack(attacker.id, facing_right=face_right)
+            aname = action_name.lower()
+            if any(w in aname for w in ("fire", "burn", "flame", "огн", "пыла")):
+                if self.atmosphere is None:
+                    from game.gfx.atmosphere import default_combat
+
+                    self.atmosphere = default_combat()
+                self.atmosphere.add_spell_flash(tx, ty, fire=True)  # type: ignore[attr-defined]
             impact_delay = hold + 0.05
             if range_cells <= 1:
                 self.flashes.append(MeleeFlash(x=tx, y=ty, delay=hold))
@@ -420,6 +440,8 @@ class VFXManager:
                 str(p.get("target_id", "")),
                 target.position if target else (0, 0),
             )
+            if target is not None:
+                self._poses().trigger_hurt(target.id, facing_right=True)
             # After move tween + any in-flight projectile toward this impact
             delay = self.movement_hold_delay()
             for proj in self.projectiles:
@@ -603,6 +625,11 @@ class VFXManager:
             if self.shake.done:
                 self.shake = None
 
+        if self.pose_book is not None:
+            self.pose_book.update(dt)  # type: ignore[attr-defined]
+        if self.atmosphere is not None:
+            self.atmosphere.update(dt, width=1280, height=720)  # type: ignore[attr-defined]
+
     def draw(self, surface: pygame.Surface, *, shake: tuple[int, int] = (0, 0)) -> None:
         self._ensure_fonts()
         assert self.font is not None and self.font_lg is not None
@@ -691,3 +718,6 @@ class VFXManager:
             glyph.set_alpha(a)
             rect = glyph.get_rect(center=(int(ft.x) + ox, int(ft.y) + oy))
             surface.blit(glyph, rect)
+
+        if self.atmosphere is not None:
+            self.atmosphere.draw(surface, camera_x=0, camera_y=0)  # type: ignore[attr-defined]

@@ -1,4 +1,4 @@
-"""Procedural graphics: race models, tiles, buildings."""
+"""Procedural modern pixel-art: race models, tiles, buildings, atmosphere."""
 
 from game.gfx.race_models import RaceModel, get_race_model
 
