@@ -205,11 +205,7 @@ class CombatRenderer:
         if hover is not None and hover not in grid.obstacles:
             pygame.draw.rect(surface, (200, 200, 220), self.cell_rect(hover, shake=shake), 2)
 
-        from game.gfx.character_sprites import (
-            blit_character,
-            get_sprite,
-            get_sprite_for_character,
-        )
+        from game.gfx.character_sprites import blit_character, get_sprite_for_visual
         from game.gameplay.characters_catalog import resolve_visual_id
 
         actor = engine.current_actor
@@ -225,19 +221,23 @@ class CombatRenderer:
             color = COLOR_HERO if ent.team == PLAYER_TEAM else COLOR_ENEMY
             radius = CELL // 2 - 8
             feet = (center[0], center[1] + radius - 2)
-            vid = resolve_visual_id(
-                entity_name=ent.name,
-                visual_id=getattr(ent, "visual_id", "") or "",
-            )
+            raw_vid = getattr(ent, "visual_id", "") or ""
+            # Keep pc:race:class tokens; otherwise map to cast id when possible.
+            if raw_vid.startswith("pc:"):
+                vid = raw_vid
+            else:
+                vid = resolve_visual_id(entity_name=ent.name, visual_id=raw_vid) or raw_vid
             drawn = False
             if vid:
                 drawn = blit_character(
                     surface, vid, feet, scale=2, facing_right=True, anchor="midbottom"
                 )
             if not drawn:
-                spr = get_sprite_for_character(vid, scale=2) if vid else None
-                if spr is None and ent.team == PLAYER_TEAM:
-                    spr = get_sprite("human", "warrior", 2, features=("sword", "shield"))
+                spr = get_sprite_for_visual(
+                    vid,
+                    scale=2,
+                    fallback_team_player=(ent.team == PLAYER_TEAM),
+                )
                 if spr is not None:
                     frame = spr.frame(facing_right=True, moving=False, phase=0.0)
                     surface.blit(frame, frame.get_rect(midbottom=feet))

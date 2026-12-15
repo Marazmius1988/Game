@@ -24,8 +24,10 @@ from combat_engine.models import Ability, Action, ActionType, DamageType, Entity
 from game import config
 from game.characters.stats import CharacterSheet
 from game.combat.rules import proficiency_bonus
+from game.gameplay.characters_catalog import try_get_character
 from game.gameplay.items_catalog import get_item
 from game.gameplay.party import PartyState
+from game.gfx.character_sprites import encode_pc_visual
 
 # Class → default combat action ids from data/actions.json
 _CLASS_ACTIONS: dict[str, list[str]] = {
@@ -262,7 +264,11 @@ def entity_from_sheet(
     ab = sheet.abilities
     # Exploration speed_tiles ≠ combat cells; MVP combat pace is 6.
     speed_cells = 6
-    visual = sheet.companion_id or sheet.class_id or sheet.race_id or ""
+    # Companions use cast id; heroes encode race+class so combat UI matches WorldScene.
+    if sheet.companion_id and try_get_character(sheet.companion_id):
+        visual = sheet.companion_id
+    else:
+        visual = encode_pc_visual(sheet.race_id, sheet.class_id)
     traits = list(_CLASS_TRAITS.get(sheet.class_id, []))
     return Entity(
         name=sheet.name or "Герой",

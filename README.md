@@ -173,7 +173,8 @@ Game/
 - **Initiative Tracker UI:** верхняя полоска раунда + карточки бойцов (`ui_pygame/initiative_bar.py`); hover sync на сетке + tooltip; цветные бейджи состояний у HP на клетке; геттер `CombatEngine.initiative_tracker()`.
 - **Пролог UX:** журнал J с осмотром/экипировкой; сюжетные предметы с читаемыми notes; подсказки выхода через Розу; лут снимается с пола (live draw + persist в сейве).
 - README: явный **Quick start (Windows)** для запуска кампании.
-- Тесты: **pytest** (вкл. `test_death_saves`, `test_initiative_ui`, `test_journal_panel`), **111**.
+- **Спрайт героя в бою:** `visual_id=pc:race:class` (тифлинг и др. расы больше не сбрасываются в human).
+- Тесты: **pytest** (вкл. `test_death_saves`, `test_initiative_ui`, `test_journal_panel`).
 
 **Не сделано / слабые места для ревью требований**
 

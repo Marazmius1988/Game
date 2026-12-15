@@ -47,6 +47,24 @@ def test_entity_from_sheet_keeps_custom_stats_and_hp():
     assert any("Зелье" in n for n in names)
 
 
+def test_entity_from_sheet_keeps_tiefling_visual():
+    from game.gfx.character_sprites import get_sprite_for_visual, parse_pc_visual
+
+    sheet = _warrior(hp=12, max_hp=20)
+    sheet.race_id = "tiefling"
+    sheet.race_name = "Тифлинг"
+    sheet.class_id = "warrior"
+    party = PartyState()
+    party.inventory.add("shortsword", 1)
+    ent = entity_from_sheet(sheet, party=party, position=(2, 2))
+    assert ent.visual_id.startswith("pc:tiefling:")
+    parsed = parse_pc_visual(ent.visual_id)
+    assert parsed == ("tiefling", "warrior")
+    spr = get_sprite_for_visual(ent.visual_id, scale=2)
+    assert spr is not None
+    assert spr.spec.race_id == "tiefling"
+
+
 def test_monster_rewards_defaults_and_zombie_loot():
     z = monster_rewards_for("zombie")
     assert z.xp_reward == 50

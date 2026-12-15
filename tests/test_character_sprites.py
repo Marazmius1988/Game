@@ -71,5 +71,11 @@ def test_sprites_differ_by_race_and_cast():
 def test_playable_class_gear_sprites():
     mage = get_sprite("human", "mage", 2, features=("staff", "robe"))
     barb = get_sprite("dwarf", "barbarian", 2, features=("axe", "muscle"))
+    from game.gfx.character_sprites import encode_pc_visual, get_sprite_for_visual
+
+    tiefling = get_sprite_for_visual(encode_pc_visual("tiefling", "rogue"), scale=2)
+    assert tiefling is not None
+    assert tiefling.spec.race_id == "tiefling"
+    assert tiefling.spec.class_id == "rogue"
     assert mage.frame(facing_right=True, moving=False, phase=0).get_width() > 0
     assert barb.frame(facing_right=True, moving=False, phase=0).get_width() > 0
