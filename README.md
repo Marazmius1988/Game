@@ -27,8 +27,15 @@ pytest
 
 | Ветка | Назначение |
 |--------|------------|
-| `develop` | вся разработка и push |
-| `main` | стабильная; **только через Pull Request** из `develop` |
+| `main` | стабильная; **только через Pull Request** |
+| `dev-1`, `dev-2`, `dev-3`, … | рабочие ветки; каждая фича/задача — новая ветка с **следующим** номером |
+
+Правила для агентов:
+
+1. Перед работой: `git fetch` → `git checkout main` → `git pull` → создать следующую ветку `dev-N`.
+2. Имя следующей ветки: посмотреть remote-ветки `dev-*`, взять **max(N)+1**. Если веток ещё нет — `dev-1`.
+3. Не переиспользовать имена. Не пушить в `main`. В `main` — только через PR (`dev-N` → `main`).
+4. Старая ветка `develop` устарела (уже влита в `main` как PR #1); новые задачи в неё не коммитить.
 
 - Remote: `https://github.com/Marazmius1988/Game` (private).
 - На GitHub Free для private **нет** серверной branch protection → локальный `.git/hooks/pre-push` запрещает прямой push в `main`.
@@ -86,7 +93,7 @@ Game/
 
 ## Conventions for agents
 
-1. Работай в ветке **`develop`**. В `main` — только через MR.
+1. Работай в ветке **`dev-N`** (см. Git workflow). В `main` — только через PR.
 2. После архитектурных или правил-решений **обнови этот README** (Status / Decisions / Next).
 3. Новые формулы боя — в `combat/rules.py` / `dice.py` + тест.
 4. Новый контент — JSON в `data/`, затем тонкий загрузчик.
@@ -98,7 +105,8 @@ Game/
 
 **Сделано**
 
-- Репозиторий, private, ветки `main` / `develop`, локальный запрет push в `main`.
+- Репозиторий private; `main` через PR; схема веток `dev-1`, `dev-2`, …
+- PR #1 (`develop` → `main`) влит.
 - Каркас pygame: boot → world, движение игрока, placeholder tilemap.
 - Кости / упрощённый combat math + pytest.
 - JSON-заготовки items / monsters / starter map.
@@ -122,6 +130,7 @@ Game/
 | 2026-12-15 | Контент в JSON под `data/` | Другие агенты/баланс без правки кода |
 | 2026-12-15 | Упрощённый D&D, не полный 5e | Быстрый MVP, формулы в одном месте |
 | 2026-12-15 | Ветка develop → MR → main | Стабильный main при соло-разработке |
+| 2026-12-15 | Рабочие ветки `dev-1`, `dev-2`, … → PR → `main` | Нумерованные ветки вместо одной `develop` |
 
 ## Next (suggested order)
 
