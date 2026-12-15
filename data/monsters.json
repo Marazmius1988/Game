@@ -1,15 +1,55 @@
 {
   "monsters": [
     {
+      "id": "wolf",
+      "name": "Волк",
+      "level": 1,
+      "hp": 11,
+      "ac": 13,
+      "abilities": { "str": 12, "dex": 15, "con": 12, "int": 3, "wis": 12, "cha": 6 },
+      "attack_bonus": 4,
+      "damage": "2d4+2",
+      "xp": 50,
+      "tags": ["beast", "barovia_wilds"]
+    },
+    {
+      "id": "zombie",
+      "name": "Зомби",
+      "level": 1,
+      "hp": 22,
+      "ac": 8,
+      "abilities": { "str": 13, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
+      "attack_bonus": 3,
+      "damage": "1d6+1",
+      "xp": 50,
+      "tags": ["undead", "barovia", "strahd_zombie"],
+      "notes": "MVP-статы; полноценный блок «зомби Страда» — позже"
+    },
+
+    {
+      "id": "barovian_scout",
+      "name": "Баровийский страж",
+      "level": 1,
+      "hp": 11,
+      "ac": 13,
+      "abilities": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 11, "cha": 10 },
+      "attack_bonus": 3,
+      "damage": "1d6+1",
+      "xp": 25,
+      "tags": ["humanoid", "village"]
+    },
+    {
       "id": "goblin",
-      "name": "Goblin",
+      "name": "Гоблин",
       "level": 1,
       "hp": 7,
       "ac": 13,
       "abilities": { "str": 8, "dex": 14, "con": 10, "int": 10, "wis": 8, "cha": 8 },
       "attack_bonus": 4,
       "damage": "1d6+2",
-      "xp": 50
+      "xp": 50,
+      "tags": ["legacy_placeholder"],
+      "notes": "Оставлен для тестов; в Баровии не основной враг."
     }
   ]
 }

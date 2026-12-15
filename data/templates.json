@@ -1,0 +1,254 @@
+{
+  "fighter": {
+    "category": "hero",
+    "name": "Воин",
+    "max_hp": 22,
+    "ac": 18,
+    "stats": {
+      "strength": 16,
+      "dexterity": 12,
+      "constitution": 14,
+      "intelligence": 10,
+      "wisdom": 11,
+      "charisma": 10
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["longsword", "shield_bash"],
+    "description": "Тяжёлая броня, щит, ближний бой"
+  },
+  "archer": {
+    "category": "hero",
+    "name": "Лучник",
+    "max_hp": 16,
+    "ac": 14,
+    "stats": {
+      "strength": 10,
+      "dexterity": 16,
+      "constitution": 12,
+      "intelligence": 11,
+      "wisdom": 12,
+      "charisma": 10
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["shortbow", "dagger"],
+    "description": "Высокая ловкость, лук и кинжал"
+  },
+  "cleric": {
+    "category": "hero",
+    "name": "Жрец",
+    "max_hp": 18,
+    "ac": 15,
+    "stats": {
+      "strength": 12,
+      "dexterity": 10,
+      "constitution": 14,
+      "intelligence": 11,
+      "wisdom": 16,
+      "charisma": 12
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["mace", "healing_word"],
+    "description": "Средняя броня и слово лечения"
+  },
+  "barbarian": {
+    "category": "hero",
+    "name": "Варвар",
+    "max_hp": 28,
+    "ac": 14,
+    "stats": {
+      "strength": 17,
+      "dexterity": 13,
+      "constitution": 16,
+      "intelligence": 8,
+      "wisdom": 10,
+      "charisma": 9
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["greataxe", "reckless_strike"],
+    "description": "Много HP, двуручная секира"
+  },
+  "goblin": {
+    "category": "monster",
+    "name": "Гоблин",
+    "max_hp": 7,
+    "ac": 15,
+    "stats": {
+      "strength": 8,
+      "dexterity": 14,
+      "constitution": 10,
+      "intelligence": 10,
+      "wisdom": 8,
+      "charisma": 8
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["scimitar", "goblin_shortbow", "dirty_blade"],
+    "description": "Быстрый разведчик с луком и ятаганом"
+  },
+  "orc": {
+    "category": "monster",
+    "name": "Орк",
+    "max_hp": 15,
+    "ac": 13,
+    "stats": {
+      "strength": 16,
+      "dexterity": 12,
+      "constitution": 16,
+      "intelligence": 7,
+      "wisdom": 11,
+      "charisma": 10
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["greataxe_orc", "javelin"],
+    "description": "Сильный воин ближнего боя"
+  },
+  "skeleton_archer": {
+    "category": "monster",
+    "name": "Скелет-лучник",
+    "max_hp": 13,
+    "ac": 13,
+    "stats": {
+      "strength": 10,
+      "dexterity": 14,
+      "constitution": 15,
+      "intelligence": 6,
+      "wisdom": 8,
+      "charisma": 5
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["shortbow_skeleton", "shortsword"],
+    "description": "Нежить с коротким луком"
+  },
+  "ogre": {
+    "category": "monster",
+    "name": "Огр",
+    "max_hp": 59,
+    "ac": 11,
+    "stats": {
+      "strength": 19,
+      "dexterity": 8,
+      "constitution": 16,
+      "intelligence": 5,
+      "wisdom": 7,
+      "charisma": 7
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["ogre_club", "ogre_slam"],
+    "description": "Мини-босс с огромным запасом HP"
+  },
+  "zombie": {
+    "category": "monster",
+    "name": "Зомби Страда",
+    "max_hp": 22,
+    "ac": 8,
+    "stats": {
+      "strength": 13,
+      "dexterity": 6,
+      "constitution": 16,
+      "intelligence": 3,
+      "wisdom": 6,
+      "charisma": 5
+    },
+    "speed_cells": 4,
+    "proficiency_bonus": 2,
+    "actions": ["zombie_slam"],
+    "description": "Медленный нежить из заражённых домов Баровии"
+  },
+  "wolf": {
+    "category": "monster",
+    "name": "Волк",
+    "max_hp": 11,
+    "ac": 13,
+    "stats": {
+      "strength": 12,
+      "dexterity": 15,
+      "constitution": 12,
+      "intelligence": 3,
+      "wisdom": 12,
+      "charisma": 6
+    },
+    "speed_cells": 8,
+    "proficiency_bonus": 2,
+    "actions": ["wolf_bite"],
+    "description": "Хищник туманов Баровии"
+  },
+  "animated_armor": {
+    "category": "monster",
+    "name": "Оживший доспех",
+    "max_hp": 18,
+    "ac": 16,
+    "stats": {
+      "strength": 14,
+      "dexterity": 8,
+      "constitution": 13,
+      "intelligence": 1,
+      "wisdom": 3,
+      "charisma": 1
+    },
+    "speed_cells": 4,
+    "proficiency_bonus": 2,
+    "actions": ["armor_slam"],
+    "description": "Пустой доспех Дома Дёрстов"
+  },
+  "animated_broom": {
+    "category": "monster",
+    "name": "Ожившая метла",
+    "max_hp": 8,
+    "ac": 12,
+    "stats": {
+      "strength": 8,
+      "dexterity": 14,
+      "constitution": 10,
+      "intelligence": 1,
+      "wisdom": 3,
+      "charisma": 1
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["broom_whack"],
+    "description": "Метла, которую дом поднимает против чужаков"
+  },
+  "shadow": {
+    "category": "monster",
+    "name": "Тень",
+    "max_hp": 16,
+    "ac": 12,
+    "stats": {
+      "strength": 6,
+      "dexterity": 14,
+      "constitution": 13,
+      "intelligence": 6,
+      "wisdom": 10,
+      "charisma": 8
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["shadow_touch"],
+    "description": "Тень из подвала Дома смерти"
+  },
+  "barovian_scout": {
+    "category": "monster",
+    "name": "Баровийский страж",
+    "max_hp": 11,
+    "ac": 13,
+    "stats": {
+      "strength": 11,
+      "dexterity": 12,
+      "constitution": 12,
+      "intelligence": 10,
+      "wisdom": 11,
+      "charisma": 10
+    },
+    "speed_cells": 6,
+    "proficiency_bonus": 2,
+    "actions": ["scimitar", "fist"],
+    "description": "Житель деревни, готовый к драке"
+  }
+}

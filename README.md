@@ -1,142 +1,198 @@
-# Game — top-down RPG (simplified D&D)
+# Проклятье Страда — top-down RPG (simplified D&D)
 
-Личный приватный проект. **Этот README — источник правды для людей и агентов:** перед работой прочитай целиком, после значимых решений обновляй разделы Status / Decisions / Next.
+Репозиторий для **ревью механик и дальнейшей проработки требований**.  
+**Этот README — источник правды для людей и агентов:** перед работой прочитай целиком, после значимых решений обновляй Status / Decisions / Next / Review focus.
+
+> **Правовой note:** структура кампании вдохновлена *Curse of Strahd* (Wizards of the Coast). Текст и PDF официального модуля **не копируются** в git. Диалоги и описания — свои формулировки / stub.
 
 ## Vision
 
-- Вид: **top-down 2D** (камера сверху).
-- Жанр: RPG с исследованием карты и **походовым боем**.
-- Правила: **упрощённый D&D** (способности, d20, AC, HP, initiative) — не полный 5e.
-- Язык: **Python 3.11+**, рендер/ввод: **pygame**.
-- Контент (предметы, монстры, карты) — в `data/` как JSON, не хардкодить в логике без нужды.
+- **Кампания:** готический ужас Баровии по каркасу глав CoS (не RAW-клон модуля).
+- Вид: **top-down 2D** + боковые спрайты героя.
+- Жанр: исследование локаций + **походовый тактический бой** (сетка).
+- Правила: **упрощённый D&D 5e SRD MVP** (не полный 5e).
+- Стек: **Python 3.11+**, **pygame**, **pytest**, контент в `data/*.json`.
+
+### Сюжетный каркас
+
+1. Герой — чужак, затянутый **туманами** (`hook`: `creeping_mist`).
+2. Старт: пролог **Дом смерти** (`use_prologue: true`) → побег в **деревню Баровия**.
+3. Дальше (ещё без карт): Валлаки, Костедробилка, Крезк, … → **Замок Равенлофт**.
+4. Артефакты / Тарокка — заложены в данных, механика не реализована.
+5. Прокачка: предпочтительно **вехи** (`milestone_leveling`).
+6. Финал со Страдом — не реализован.
 
 ## Quick start
 
 ```bash
-cd D:\python\Game
+cd D:\python\Game   # или клон репозитория
 python -m venv .venv
+# Windows:
 .\.venv\Scripts\activate
+# Linux/macOS:
+# source .venv/bin/activate
 pip install -r requirements.txt
-python main.py
-pytest
+python main.py          # кампания
+python play_pygame.py   # отдельный конструктор боя (отладка тактики)
+python demo.py          # headless-демо combat_engine
+pytest                  # ~76 тестов
 ```
 
-Управление (прототип): Enter/Space — старт, WASD/стрелки — движение, Esc — назад в boot.
+### Управление в кампании
+
+| Клавиша | Действие |
+|---------|----------|
+| WASD | Ходьба |
+| E | Войти / говорить / осмотреть / **начать бой с hazard** |
+| F | **Напасть** (не на сюжетных НПС) |
+| J | Журнал квестов |
+| Esc | Пауза / выход из здания (в бою после конца — вернуться) |
+| В бою | ЛКМ ход/атака · 1–9 умения · Space конец хода · Enter/M/R после боя — в мир |
+
+Старт потока: **меню** → вступление **Мастера** → раса/класс → Дом смерти → деревня. Внизу экрана — реплики Мастера.
 
 ## Git workflow
 
 | Ветка | Назначение |
 |--------|------------|
-| `develop` | вся разработка и push |
-| `main` | стабильная; **только через Pull Request** из `develop` |
+| `main` | стабильная; **только через Pull Request** |
+| `dev-1`, `dev-2`, … | рабочие ветки |
 
-- Remote: `https://github.com/Marazmius1988/Game` (private).
-- На GitHub Free для private **нет** серверной branch protection → локальный `.git/hooks/pre-push` запрещает прямой push в `main`.
-- Не коммить `.venv/`, `saves/*.sav`, секреты.
+1. `git fetch` → `checkout main` → `pull` → новая `dev-N`.
+2. Не пушить напрямую в `main`. Не коммитить `.venv/`, `*.pdf`, `saves/*.sav`.
+
+Remote: `https://github.com/Marazmius1988/Game` (**public** — для ревью и передачи требований).
 
 ## Layout
 
 ```
 Game/
-  main.py                 # точка входа
+  main.py                 # кампания
+  play_pygame.py          # standalone тактический UI
+  demo.py                 # console demo combat_engine
   requirements.txt
-  README.md               # этот файл — handoff для агентов
-  game/                   # пакет игры
-    app.py                # pygame loop, смена сцен
-    config.py             # константы окна, tile, пути
-    core/dice.py          # d20, NdM+K, модификаторы характеристик
-    combat/rules.py       # атака vs AC, урон, initiative, proficiency
-    characters/stats.py   # AbilityScores, CharacterSheet
-    entities/             # Entity, Player (overworld)
-    world/map.py          # TileMap stub (позже — загрузка JSON)
-    scenes/               # BootScene → WorldScene (+ позже CombatScene)
-    ui/                   # HUD / меню (пока пусто)
-  data/                   # контент
-    items.json
-    monsters.json
-    maps/starter.json
-  assets/                 # спрайты, звуки (пока пусто)
-  saves/                  # сохранения игрока (не в git)
-  tests/                  # pytest; держать покрытие формул боя
+  README.md
+  combat_engine/          # headless бой (dice, grid, engine, events, loader)
+  ui_pygame/              # pygame UI боя + VFX (без импортов pygame в engine)
+  game/
+    app.py, config.py
+    campaign/             # campaign.json + locations + intro
+    characters/           # stats, catalog, builder
+    combat/rules.py       # формулы adventure-слоя (не путать с combat_engine)
+    gameplay/             # PartyState, квесты, диалоги, торговля, encounters
+    scenes/               # Boot, Intro, Create, World, Interior, Combat, Dialogue, Shop
+    world/                # map, interior, death_house
+    gfx/                  # тайлы, здания, интерьеры, модели рас
+  data/
+    campaign.json, locations.json, game_master.json
+    races.json, classes.json, items.json, monsters.json
+    actions.json, templates.json, maps.json   # контент combat_engine
+    maps/village_barovia.json, maps/death_house.json
+  tests/
 ```
 
 ## Architecture
 
-- **Scene-based loop** (`game/app.py`): текущая сцена обрабатывает events → update(dt) → draw. Смена сцены = вернуть новый `Scene`.
-- **Overworld** (`WorldScene`): движение по тайловой карте; столкновения/камера — ещё не сделаны.
-- **Combat** (планируется): отдельная сцена; формулы только в `game/combat/rules.py` + `game/core/dice.py`.
-- **Data-driven content**: правки баланса — в JSON; код читает id и поля.
-- **Character sheet** отделён от overworld-спрайта: `CharacterSheet` в `characters/`, `Player` в `entities/`.
+### Два слоя боя
 
-### Simplified D&D (MVP rules)
+1. **`combat_engine/`** — чистая логика (инициатива, движение Чебышёв, атаки, лечение, события). Без pygame.
+2. **`ui_pygame/` + `game/scenes/combat_scene.py`** — отрисовка, ввод, VFX; в кампании открывается как модальная сцена поверх World/Interior.
 
-Зафиксировано для агентов — менять осознанно и писать в Decisions:
+Связка сюжета с боем: `game/gameplay/encounters.py` (таблица энкаунтеров, флаги `cleared_*`, защита сюжетных НПС).
+
+### Сцены кампании
+
+`BootScene` → `IntroScene` → `CharacterCreateScene` → `WorldScene` ⇄ `InteriorScene` ⇄ `DialogueScene` / `ShopScene` / **`CombatScene`**.
+
+### Контент
+
+- Мастер: `data/game_master.json`.
+- Диалоги: `game/gameplay/dialogue_data.py` (свои тексты).
+- Шаблоны юнитов боя: `data/templates.json` + `data/actions.json`.
+- Карты боя 10×10: `data/maps.json`.
+
+### Simplified D&D (MVP)
 
 | Тема | Правило MVP |
 |------|-------------|
-| Характеристики | STR DEX CON INT WIS CHA, мод = `(score - 10) // 2` |
-| Проверка | `d20 + modifier >= DC` |
-| Атака | `d20 + attack_bonus` vs AC; nat 20 — hit+crit, nat 1 — miss |
-| Урон | `NdM+K`; crit = два броска кубов + мод один раз |
-| Proficiency | `2 + (level - 1) // 4` |
-| Initiative | `d20 + DEX mod` |
-| Пока нет | advantage, spell slots, full multiattack, conditions, death saves |
-
-Реализация: `game/core/dice.py`, `game/combat/rules.py`, тесты в `tests/test_dice.py`.
+| Характеристики | мод = `(score - 10) // 2` |
+| Расы | Человек / Тифлинг / Гном |
+| Классы | Маг / Воин / Плут |
+| HP 1 ур. | `hit_die + CON mod` |
+| Баровия | край карты = туман; milestone leveling в данных |
+| Бой | 1 клетка = 5 фт, дистанция Чебышёв; action / bonus / movement |
 
 ## Conventions for agents
 
-1. Работай в ветке **`develop`**. В `main` — только через MR.
-2. После архитектурных или правил-решений **обнови этот README** (Status / Decisions / Next).
-3. Новые формулы боя — в `combat/rules.py` / `dice.py` + тест.
-4. Новый контент — JSON в `data/`, затем тонкий загрузчик.
-5. Не тащи тяжёлые фреймворки без обсуждения; стек = pygame + stdlib + pytest.
-6. Коммиты: коротко, по смыслу («почему»), на английском или русском — единообразно в серии.
-7. Не коммить бинарные ассеты огромного размера без нужды; прототип может рисовать примитивы.
+1. Ветка **`dev-N`**, в `main` только PR.
+2. Обновляй README после решений по кампании/механикам.
+3. Локации/монстры/квесты — JSON; не цитировать модуль.
+4. Новые области: `locations.json` + файл карты.
+5. **Не** импортировать `pygame` внутрь `combat_engine/`.
+6. Стек: pygame + stdlib + pytest.
 
 ## Status (2026-12-15)
 
 **Сделано**
 
-- Репозиторий, private, ветки `main` / `develop`, локальный запрет push в `main`.
-- Каркас pygame: boot → world, движение игрока, placeholder tilemap.
-- Кости / упрощённый combat math + pytest.
-- JSON-заготовки items / monsters / starter map.
-- Этот handoff-README.
+- Каркас pygame, расы/классы, кости, готический UI.
+- Кампания CoS-структуры: `campaign.json`, `locations.json`.
+- Пролог **Дом смерти** (этажи, подвал, Роза/Торн, ритуал) → **деревня Баровия**.
+- POI главы 3: **E1–E6** + заражённые дома; интерьеры, сюжетные предметы, НПС.
+- Диалоги, память тем, журнал (J), unique-лут, торговля Бильдрат/Арик, сейвы в меню.
+- **Headless `combat_engine`** + JSON loader + VFX-слой `ui_pygame`.
+- **Бой в кампании:** hazards Дома смерти, засада в зомби-домах, гнев дома после ритуала; **F** — напасть (сюжетные НПС защищены).
+- Тесты: **pytest ~76**.
 
-**Не сделано (ожидаемо)**
+**Не сделано / слабые места для ревью требований**
 
-- Загрузка карт из `data/maps/*.json`.
-- Коллизии, камера, следование за игроком.
-- Сцена боя, initiative order, UI боя.
-- Инвентарь, экипировка, лут.
-- NPC / диалоги / квесты.
-- Сохранения в `saves/`.
-- Настоящие спрайты в `assets/`.
+- Лагерь Вистани / Мадам Ева / **Тарокка**.
+- Случайные волки (`stray_wolves`, chance 0); Дору после люка.
+- Партия >1 героя в adventure-слое; синхронизация лута/XP после боя.
+- Остальные локации карт; Страд как сущность; полноценная магия 5e.
+- Баланс энкаунтеров, AI врагов, условия победы/бегства, death saves.
+- Сохранения mid-combat; доступность / UX боя.
+
+## Review focus (механики — что просить дальше)
+
+Используйте этот список как чеклист для ТЗ / user stories:
+
+1. **Экономика действия** — reactions, dash/disengage/dodge, opportunity attacks?
+2. **Партия** — 3–4 героя в World + Combat; кто ходит в исследовании?
+3. **Смерть и поражение** — death saves, TPK, «отступить», последствия для сюжета.
+4. **Награды** — XP vs milestones; лут с трупов; привязка к квестам.
+5. **Агро и инициация** — только scripted hazards vs свободный Attack на всех; репутация деревни.
+6. **Магия** — слоты, cantrips, концентрация, списки по классам.
+7. **Условия** — полный набор 5e vs текущий poisoned/prone/stunned.
+8. **Тарокка / артефакты** — генерация мест vs фиксированный сценарий.
+9. **Случайные встречи** — волки, ночь, дороги между локациями.
+10. **Сохранения** — что сохранять в бою / на этажах Дома смерти.
 
 ## Decisions
 
 | Дата | Решение | Почему |
 |------|---------|--------|
-| 2026-12-15 | pygame + scene loop | Простой 2D top-down без лишней абстракции |
-| 2026-12-15 | Контент в JSON под `data/` | Другие агенты/баланс без правки кода |
-| 2026-12-15 | Упрощённый D&D, не полный 5e | Быстрый MVP, формулы в одном месте |
-| 2026-12-15 | Ветка develop → MR → main | Стабильный main при соло-разработке |
+| 2026-12-15 | Кампания = структура Curse of Strahd | Ясный roadmap глав |
+| 2026-12-15 | Не копировать текст/PDF модуля | Авторское право |
+| 2026-12-15 | Хук `creeping_mist` | Простой вход в домен |
+| 2026-12-15 | Туман = solid tile на краю | «Нельзя сбежать» на MVP |
+| 2026-12-15 | Один герой в adventure | Прототип до партии |
+| 2026-12-15 | `use_prologue: true`, старт `death_house` | Пролог прил. B |
+| 2026-12-15 | Мастер (DM) отдельно от меню | Погружение vs системное UI |
+| 2026-12-15 | `combat_engine` без pygame | Тестируемое ядро + сменный UI |
+| 2026-12-15 | Сюжетные НПС нельзя атаковать | Не ломать квестовые гейты |
+| 2026-12-15 | Бой встраивается через `CombatScene` + флаги | Мост кампания ↔ тактика |
 
 ## Next (suggested order)
 
-1. Загрузчик `TileMap` из `data/maps/starter.json` + коллизии по тайлам.
-2. Камера, центрированная на игроке.
-3. Триггер encounter → `CombatScene` (ход: initiative → атака/движение-заглушка → урон).
-4. Привязка `CharacterSheet` + оружие из `items.json` к игроку и гоблину из `monsters.json`.
-5. HUD: HP, ход, лог бросков.
-6. Минимальный inventory / equip.
+1. Зафиксировать требования по пунктам **Review focus** (выше).
+2. Лагерь Вистани / Тарокка / Мадам Ева.
+3. Случайные волки / Дору; награды и поражение.
+4. Углубление сейвов и UX боя.
 
-## Open questions (for the human)
+## Open questions
 
-- Тон: фэнтези классика / мрачнее / комедия?
-- Один герой или партия?
-- Сетка боя = та же tile-map или отдельная арена?
-- Разрешение / ретро-пиксель vs гладкий 2D?
-
-Пока не отвечено — делать нейтральное фэнтези, **один герой**, бой на упрощённой сетке/списке целей.
+- Партия сразу или соло до Валлаки?
+- Насколько близко к RAW 5e блоки монстров и заклинаний?
+- Свободное нападение на жителей vs только scripted/hostile?
+- Поражение в Доме смерти: reload / HP1 / сюжетный fail-forward?

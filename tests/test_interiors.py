@@ -1,0 +1,71 @@
+"""Interior layouts, story objects, enter/exit helpers."""
+
+import pygame
+
+from game.world.interior import all_interiors, get_interior, has_interior
+from game.world.map import TileMap
+
+
+def setup_module():
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+
+
+def test_all_story_and_zombie_interiors_exist():
+    ids = set(all_interiors())
+    needed = {
+        "bildrath",
+        "blood_of_vine",
+        "mad_mary",
+        "burgomaster",
+        "church",
+        "cemetery",
+        "zombie_house_w",
+        "zombie_house_n",
+        "zombie_house_e",
+    }
+    assert needed <= ids
+
+
+def test_interiors_have_unique_styles_and_exits():
+    styles = {}
+    for iid, interior in all_interiors().items():
+        has_door = any(2 in row for row in interior.tiles)
+        has_portal = any(o.portal_to for o in interior.objects)
+        assert has_door or has_portal, f"no exit door/portal in {iid}"
+        styles[iid] = interior.style
+        # spawn not in wall
+        sx, sy = interior.spawn
+        assert not interior.blocks(sx, sy)
+    assert styles["blood_of_vine"] == "tavern"
+    assert styles["church"] == "church"
+    assert styles["bildrath"] == "shop"
+    assert styles["dh_floor1"] == "death_house"
+    story = ("bildrath", "blood_of_vine", "mad_mary", "burgomaster", "church", "cemetery")
+    assert len({styles[i] for i in story}) == 6
+
+
+def test_story_items_present():
+    mary = get_interior("mad_mary")
+    assert any(o.item_id == "blinsky_doll" for o in mary.objects)
+    mansion = get_interior("burgomaster")
+    assert any(o.item_id == "kolyan_coffin" for o in mansion.objects)
+    assert any(o.item_id == "morninglord_symbol" for o in mansion.objects)
+    church = get_interior("church")
+    assert any(o.item_id == "church_hatch_lock" for o in church.objects)
+    shop = get_interior("bildrath")
+    assert any(o.item_id == "shop_rope" for o in shop.objects)
+    tavern = get_interior("blood_of_vine")
+    assert any(o.id == "ismark" for o in tavern.objects)
+
+
+def test_buildings_link_to_interiors():
+    tilemap = TileMap.load("village_barovia")
+    for b in tilemap.buildings:
+        assert has_interior(b.interior_id or b.id)
+
+
+def test_bake_interior():
+    interior = get_interior("blood_of_vine")
+    baked = interior.ensure_baked()
+    assert baked.get_width() == interior.width * 32

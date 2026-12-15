@@ -1,0 +1,40 @@
+{
+  "classes": [
+    {
+      "id": "mage",
+      "name": "Маг",
+      "description": "Заклинатель. Опора на Интеллект. Кость хитов d6.",
+      "hit_die": 6,
+      "primary_ability": "int",
+      "attack_ability": "int",
+      "base_ac": 10,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "notes": "MVP: без слотов заклинаний — атака через INT"
+    },
+    {
+      "id": "warrior",
+      "name": "Воин",
+      "description": "Боец ближнего боя. Опора на Силу. Кость хитов d10.",
+      "hit_die": 10,
+      "primary_ability": "str",
+      "attack_ability": "str",
+      "base_ac": 14,
+      "ac_ability": null,
+      "starting_weapon_id": "shortsword",
+      "notes": "MVP: фиксированный AC 14 (лёгкий доспех + щит упрощённо)"
+    },
+    {
+      "id": "rogue",
+      "name": "Плут",
+      "description": "Ловкий боец. Опора на Ловкость. Кость хитов d8.",
+      "hit_die": 8,
+      "primary_ability": "dex",
+      "attack_ability": "dex",
+      "base_ac": 11,
+      "ac_ability": "dex",
+      "starting_weapon_id": "shortsword",
+      "notes": "MVP: AC = 11 + DEX mod"
+    }
+  ]
+}

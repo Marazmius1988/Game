@@ -2,19 +2,141 @@
   "items": [
     {
       "id": "shortsword",
-      "name": "Shortsword",
+      "name": "Короткий меч",
       "type": "weapon",
       "damage": "1d6",
       "ability": "str",
-      "notes": "MVP starter weapon"
+      "cost_gp": 10,
+      "unique": false,
+      "notes": "Стартовое оружие"
     },
     {
       "id": "leather_armor",
-      "name": "Leather Armor",
+      "name": "Кожаный доспех",
       "type": "armor",
       "ac_base": 11,
       "ac_ability": "dex",
-      "notes": "AC = 11 + DEX mod"
+      "cost_gp": 10,
+      "price_multiplier": 10,
+      "unique": false,
+      "notes": "У Бильдрата ×10 (список ≤25 зм)"
+    },
+    {
+      "id": "barovian_wine_cup",
+      "name": "Бокал баровийского вина",
+      "type": "consumable",
+      "cost_cp": 1,
+      "infinite_stock": true,
+      "consumable": true,
+      "unique": false,
+      "notes": "Арик: маленький бокал за 1 мм, запас бесконечен"
+    },
+    {
+      "id": "barovian_wine_jug",
+      "name": "Кувшин баровийского вина",
+      "type": "consumable",
+      "cost_sp": 1,
+      "infinite_stock": true,
+      "consumable": true,
+      "unique": false,
+      "notes": "Арик: кувшин за 1 см, запас бесконечен"
+    },
+    {
+      "id": "shop_torch",
+      "name": "Факел",
+      "type": "gear",
+      "cost_gp": 0.1,
+      "price_multiplier": 10,
+      "unique": false,
+      "notes": "Лавка Бильдрата ×10"
+    },
+    {
+      "id": "shop_rope",
+      "name": "Верёвка (50 футов)",
+      "type": "gear",
+      "cost_gp": 1,
+      "price_multiplier": 10,
+      "unique": false,
+      "notes": "Лавка Бильдрата ×10, без торга"
+    },
+    {
+      "id": "shop_rations",
+      "name": "Сухой паёк",
+      "type": "gear",
+      "cost_gp": 0.5,
+      "price_multiplier": 10,
+      "consumable": true,
+      "unique": false,
+      "notes": "Еда у Бильдрата; конечный запас на складе"
+    },
+    {
+      "id": "blinsky_doll",
+      "name": "Сломанная кукла Блинского",
+      "type": "story",
+      "unique": true,
+      "tags": ["gertruda", "blinsky"],
+      "notes": "Уникальный сюжетный предмет; бирка «Нет веселья без Блинского!»"
+    },
+    {
+      "id": "morninglord_symbol",
+      "name": "Деревянный символ Утреннего Владыки",
+      "type": "holy_symbol",
+      "unique": true,
+      "tags": ["morninglord"],
+      "notes": "Уникальный святой символ (выдаёт Донавич после похорон)"
+    },
+    {
+      "id": "kolyan_coffin",
+      "name": "Гроб Коляна Индировича",
+      "type": "story",
+      "unique": true,
+      "tags": ["burial", "kolyan"],
+      "notes": "Уникально: гроб нельзя получить дважды"
+    },
+    {
+      "id": "wilted_flowers",
+      "name": "Увядшие цветы",
+      "type": "prop",
+      "unique": false,
+      "notes": "У гроба в особняке"
+    },
+    {
+      "id": "church_hatch_lock",
+      "name": "Люк в подвал (цепь и замок)",
+      "type": "story",
+      "unique": true,
+      "tags": ["doru", "donavich"],
+      "notes": "Не поднимаемый лут; осмотр/сюжет"
+    },
+    {
+      "id": "oil_lamp",
+      "name": "Масляная лампа",
+      "type": "gear",
+      "unique": false,
+      "notes": "В спальне Донавича"
+    },
+    {
+      "id": "grave_marker",
+      "name": "Надгробие",
+      "type": "prop",
+      "unique": false,
+      "notes": "Кладбище"
+    },
+    {
+      "id": "durst_journal",
+      "name": "Дневник семьи Дёрст",
+      "type": "story",
+      "unique": true,
+      "tags": ["death_house", "durst", "cult"],
+      "notes": "Уникальный сюжетный предмет: преданность хозяина долины, культ в доме"
+    },
+    {
+      "id": "rose_ribbon",
+      "name": "Выцветшая лента Розы",
+      "type": "story",
+      "unique": true,
+      "tags": ["death_house", "rose"],
+      "notes": "Уникальный сюжетный предмет с чердака Дома смерти"
     }
   ]
 }

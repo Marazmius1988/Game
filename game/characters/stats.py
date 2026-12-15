@@ -31,13 +31,26 @@ class AbilityScores:
 class CharacterSheet:
     name: str = "Hero"
     level: int = 1
+    race_id: str = ""
+    class_id: str = ""
+    race_name: str = ""
+    class_name: str = ""
     abilities: AbilityScores = field(default_factory=AbilityScores)
     max_hp: int = 10
     hp: int = 10
     armor_class: int = 10
+    attack_ability: str = "str"
+    hit_die: int = 8
     speed_tiles: float = 1.0
+    color: tuple[int, int, int] = (90, 180, 255)
 
-    def attack_bonus(self, ability: str = "str") -> int:
+    def attack_bonus(self, ability: str | None = None) -> int:
         from game.combat.rules import proficiency_bonus
 
-        return self.abilities.modifier(ability) + proficiency_bonus(self.level)
+        key = ability or self.attack_ability
+        return self.abilities.modifier(key) + proficiency_bonus(self.level)
+
+    def summary_line(self) -> str:
+        race = self.race_name or "?"
+        klass = self.class_name or "?"
+        return f"{self.name} — {race} {klass} · HP {self.hp}/{self.max_hp} · AC {self.armor_class}"

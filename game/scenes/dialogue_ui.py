@@ -1,0 +1,126 @@
+"""Modal dialogue UI over world or interior."""
+
+from __future__ import annotations
+
+from typing import Optional, Sequence
+
+import pygame
+
+from game import config
+from game.gameplay.dialogue import DialogueView, choose, start_dialogue
+from game.gameplay.narrator import refresh_narrator
+from game.gameplay.party import PartyState
+from game.gfx.fonts import get_font
+from game.scenes.base import Scene
+
+
+class DialogueScene(Scene):
+    def __init__(self, host: Scene, npc_object_id: str) -> None:
+        self.host = host
+        self.party: PartyState = getattr(host, "party", None) or host.world.party  # type: ignore[attr-defined]
+        self.view: DialogueView | None = start_dialogue(npc_object_id, self.party)
+        self._font = get_font("consolas", 18)
+        self._small = get_font("consolas", 14)
+        self._status: list[str] = []
+        if self.view is None:
+            self._status = ["С этим не о чем говорить."]
+        elif self.view.log:
+            self._status = list(self.view.log)
+
+    def _world(self):
+        return self.host if hasattr(self.host, "travel_to_location") else self.host.world  # type: ignore[attr-defined]
+
+    def _finish(self) -> Scene:
+        world = self._world()
+        refresh_narrator(
+            self.party,
+            location_id=world.campaign.location_id,
+            interior_id=getattr(getattr(self.host, "interior", None), "id", "") or "",
+        )
+        if self.view and self.view.travel_to:
+            return world.travel_to_location(self.view.travel_to)
+        shop = self.view.open_shop if self.view else None
+        if shop:
+            from game.scenes.shop_ui import ShopScene
+            from game.scenes.interior import InteriorScene
+
+            if isinstance(self.host, InteriorScene):
+                return ShopScene(self.host, shop)
+        return self.host
+
+    def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
+        if self.view is None or self.view.ended:
+            for event in events:
+                if event.type == pygame.KEYDOWN:
+                    return self._finish()
+            return None
+
+        for event in events:
+            if event.type != pygame.KEYDOWN:
+                continue
+            if event.key == pygame.K_ESCAPE:
+                self.view.ended = True
+                return self._finish()
+            if pygame.K_1 <= event.key <= pygame.K_9:
+                idx = event.key - pygame.K_1
+                self.view = choose(self.view, idx, self.party)
+                self._status = list(self.view.log)
+                if self.view.ended:
+                    return self._finish()
+            if event.key == pygame.K_RETURN and len(self.view.choices) == 1:
+                self.view = choose(self.view, 0, self.party)
+                self._status = list(self.view.log)
+                if self.view.ended:
+                    return self._finish()
+        return None
+
+    def update(self, dt: float) -> Optional[Scene]:
+        return None
+
+    def draw(self, surface: pygame.Surface) -> None:
+        self.host.draw(surface)
+        panel = pygame.Surface((surface.get_width() - 80, 320), pygame.SRCALPHA)
+        panel.fill((12, 12, 18, 230))
+        surface.blit(panel, (40, surface.get_height() - 360))
+
+        if self.view is None:
+            surface.blit(self._font.render("…", True, config.COLOR_TEXT), (60, surface.get_height() - 340))
+            surface.blit(
+                self._small.render("…", True, config.COLOR_MUTED),
+                (60, surface.get_height() - 80),
+            )
+            return
+
+        y = surface.get_height() - 340
+        surface.blit(self._font.render(self.view.title, True, config.COLOR_ACCENT), (60, y))
+        y += 32
+        words = self.view.text.split()
+        line = ""
+        max_w = surface.get_width() - 140
+        for word in words:
+            test = (line + " " + word).strip()
+            if self._small.size(test)[0] > max_w:
+                surface.blit(self._small.render(line, True, config.COLOR_TEXT), (60, y))
+                y += 20
+                line = word
+            else:
+                line = test
+        if line:
+            surface.blit(self._small.render(line, True, config.COLOR_TEXT), (60, y))
+            y += 28
+
+        for i, ch in enumerate(self.view.choices):
+            surface.blit(
+                self._small.render(f"{i + 1}. {ch.text}", True, (220, 200, 140)),
+                (70, y),
+            )
+            y += 22
+
+        for msg in self._status[-3:]:
+            surface.blit(self._small.render(msg, True, (160, 200, 160)), (60, y))
+            y += 18
+
+        surface.blit(
+            self._small.render("…", True, config.COLOR_MUTED),
+            (60, surface.get_height() - 50),
+        )

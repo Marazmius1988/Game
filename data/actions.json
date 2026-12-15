@@ -1,0 +1,256 @@
+{
+  "longsword": {
+    "name": "Длинный меч",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d8+3",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Рубящая атака в ближнем бою"
+  },
+  "shield_bash": {
+    "name": "Удар щитом",
+    "action_type": "bonus_action",
+    "ability": "str",
+    "damage_formula": "1d4+3",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "cooldown_turns": 1,
+    "apply_condition": "prone",
+    "condition_duration_turns": 1,
+    "is_attack": true,
+    "description": "Бонусный удар, может сбить с ног"
+  },
+  "shortbow": {
+    "name": "Короткий лук",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+3",
+    "damage_type": "piercing",
+    "range_cells": 6,
+    "is_attack": true,
+    "description": "Дальнобойная атака (6 клеток)"
+  },
+  "dagger": {
+    "name": "Кинжал",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d4+3",
+    "damage_type": "piercing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Лёгкое оружие ближнего боя"
+  },
+  "mace": {
+    "name": "Булава",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d6+2",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Простое дробящее оружие"
+  },
+  "healing_word": {
+    "name": "Слово лечения",
+    "action_type": "bonus_action",
+    "ability": "wis",
+    "damage_formula": "1d4+3",
+    "damage_type": "none",
+    "range_cells": 12,
+    "cooldown_turns": 1,
+    "is_attack": false,
+    "is_heal": true,
+    "description": "Бонусное лечение союзника на расстоянии"
+  },
+  "greataxe": {
+    "name": "Секира",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d12+4",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Тяжёлое двуручное оружие"
+  },
+  "reckless_strike": {
+    "name": "Безрассудный удар",
+    "action_type": "bonus_action",
+    "ability": "str",
+    "damage_formula": "1d6+4",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "cooldown_turns": 1,
+    "is_attack": true,
+    "description": "Бонусная атака варвара"
+  },
+  "scimitar": {
+    "name": "Скимитар",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+2",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Кривой меч гоблина"
+  },
+  "dirty_blade": {
+    "name": "Грязный клинок",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d4+2",
+    "damage_type": "poison",
+    "range_cells": 1,
+    "cooldown_turns": 2,
+    "apply_condition": "poisoned",
+    "condition_duration_turns": 2,
+    "is_attack": true,
+    "description": "Отравленное оружие"
+  },
+  "goblin_shortbow": {
+    "name": "Короткий лук гоблина",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+2",
+    "damage_type": "piercing",
+    "range_cells": 6,
+    "is_attack": true,
+    "description": "Гоблинский лук"
+  },
+  "greataxe_orc": {
+    "name": "Секира орка",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d12+3",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Мощный удар орка"
+  },
+  "javelin": {
+    "name": "Метательное копьё",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d6+3",
+    "damage_type": "piercing",
+    "range_cells": 4,
+    "is_attack": true,
+    "description": "Метательное оружие орка"
+  },
+  "shortbow_skeleton": {
+    "name": "Короткий лук скелета",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+2",
+    "damage_type": "piercing",
+    "range_cells": 6,
+    "is_attack": true,
+    "description": "Костяной лучник"
+  },
+  "shortsword": {
+    "name": "Короткий меч",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d6+2",
+    "damage_type": "piercing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Лёгкий меч"
+  },
+  "ogre_club": {
+    "name": "Дубина огра",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "2d8+4",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Сокрушительный удар мини-босса"
+  },
+  "ogre_slam": {
+    "name": "Сокрушение",
+    "action_type": "bonus_action",
+    "ability": "str",
+    "damage_formula": "1d8+4",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "cooldown_turns": 2,
+    "apply_condition": "prone",
+    "condition_duration_turns": 1,
+    "is_attack": true,
+    "description": "Бонусный удар, сбивающий с ног"
+  },
+  "zombie_slam": {
+    "name": "Удар зомби",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d6+1",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Тяжёлый удар восставшего мертвеца"
+  },
+  "wolf_bite": {
+    "name": "Укус",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "2d4+2",
+    "damage_type": "piercing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Клыки волка"
+  },
+  "armor_slam": {
+    "name": "Удар доспеха",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d8+2",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Пустой доспех бьёт тяжёлым кулаком"
+  },
+  "broom_whack": {
+    "name": "Удар метлой",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "1d4+1",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Ожившая метла хлещет сама"
+  },
+  "shadow_touch": {
+    "name": "Прикосновение тени",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "2d6+1",
+    "damage_type": "necrotic",
+    "range_cells": 1,
+    "is_attack": true,
+    "apply_condition": "poisoned",
+    "condition_duration_turns": 1,
+    "description": "Холод нежити вытягивает силы"
+  },
+  "arcane_bolt": {
+    "name": "Чародейский снаряд",
+    "action_type": "action",
+    "ability": "int",
+    "damage_formula": "1d8+2",
+    "damage_type": "force",
+    "range_cells": 6,
+    "is_attack": true,
+    "description": "Упрощённый боевой фокус мага"
+  },
+  "fist": {
+    "name": "Удар кулаком",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d4+1",
+    "damage_type": "bludgeoning",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Безоружная атака"
+  }
+}
