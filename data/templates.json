@@ -204,8 +204,8 @@
   "animated_armor": {
     "category": "monster",
     "name": "Оживший доспех",
-    "max_hp": 16,
-    "ac": 15,
+    "max_hp": 14,
+    "ac": 14,
     "stats": {
       "strength": 14,
       "dexterity": 8,

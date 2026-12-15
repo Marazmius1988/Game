@@ -384,12 +384,88 @@ class CombatController:
             return
         self.selected_action_index = index
 
+    def _ready_attack_action(self, actor: Entity, preferred: Action | None) -> Action | None:
+        """Attack to use on LMB vs foe: selected weapon if valid, else first ready attack."""
+        candidates: list[Action] = []
+        if (
+            preferred is not None
+            and preferred.is_attack
+            and not _is_tactical_action(preferred)
+            and not _is_aoe_action(preferred)
+        ):
+            candidates.append(preferred)
+        for action in actor.actions:
+            if action in candidates:
+                continue
+            if (
+                action.is_attack
+                and not _is_tactical_action(action)
+                and not _is_aoe_action(action)
+            ):
+                candidates.append(action)
+        for action in candidates:
+            if actor.resources.can_spend(action.action_type) and actor.cooldown_ready(action):
+                return action
+        return None
+
     def try_click_cell(self, pos: Pos) -> None:
         if not self._is_player_turn():
             return
         actor = self.engine.current_actor
         assert actor is not None
         action = self.selected_action()
+
+        # Empty-cell / hotkey: tactical stays on the selected chip.
+        # Enemy click always prefers a real attack (Dash selected must not eat the click).
+        eid = self.grid.entity_at(pos)
+        if eid is not None:
+            target = next((e for e in self.entities if e.id == eid and e.is_alive), None)
+            if target is not None:
+                hostile = target.team != actor.team
+                if (
+                    action is not None
+                    and _is_heal_action(action)
+                    and (action.has_tag("second_wind") or action.range_cells == 0)
+                    and target.id == actor.id
+                ):
+                    try:
+                        self.engine.execute_action(actor, action, target=actor)
+                    except OutOfRangeError:
+                        self.log_lines.append("Лечение недоступно.")
+                    return
+                if hostile:
+                    attack = self._ready_attack_action(actor, action)
+                    if attack is None:
+                        self.log_lines.append("Нет доступной атаки (действие уже потрачено?).")
+                        return
+                    dist = chebyshev(actor.position, target.position)
+                    if dist > attack.range_cells:
+                        before = actor.position
+                        self.engine.approach_target(
+                            actor, target, desired_range=attack.range_cells
+                        )
+                        if actor.position != before:
+                            self.log_lines.append(
+                                f"{actor.name} сближается с {target.name}…"
+                            )
+                        dist = chebyshev(actor.position, target.position)
+                        if dist > attack.range_cells:
+                            self.log_lines.append(
+                                f"Далеко для «{attack.name}» "
+                                f"(нужно ≤{attack.range_cells} кл, сейчас {dist})."
+                            )
+                            return
+                    try:
+                        self.engine.execute_action(actor, attack, target)
+                    except OutOfRangeError:
+                        self.log_lines.append(f"«{attack.name}» вне досягаемости.")
+                    return
+                if action is not None and _is_heal_action(action) and not hostile:
+                    try:
+                        self.engine.execute_action(actor, action, target)
+                    except OutOfRangeError:
+                        self.log_lines.append("Цель вне досягаемости лечения.")
+                    return
 
         if action is not None and _is_tactical_action(action):
             self._try_tactical(action)
@@ -399,42 +475,15 @@ class CombatController:
             try:
                 self.engine.execute_action(actor, action, target_pos=pos)
             except OutOfRangeError:
-                pass
+                self.log_lines.append("Слишком далеко для зоны.")
             return
-
-        eid = self.grid.entity_at(pos)
-        if eid is not None:
-            target = next((e for e in self.entities if e.id == eid and e.is_alive), None)
-            if target is not None and action is not None:
-                if _is_heal_action(action) and (
-                    action.has_tag("second_wind") or action.range_cells == 0
-                ):
-                    if target.id == actor.id:
-                        try:
-                            self.engine.execute_action(actor, action, target=actor)
-                        except OutOfRangeError:
-                            pass
-                    return
-                hostile = target.team != actor.team
-                if action.is_attack and hostile:
-                    try:
-                        self.engine.execute_action(actor, action, target)
-                    except OutOfRangeError:
-                        pass
-                    return
-                if _is_heal_action(action) and not hostile:
-                    try:
-                        self.engine.execute_action(actor, action, target)
-                    except OutOfRangeError:
-                        pass
-                    return
 
         reachable = reachable_cells(self.grid, actor)
         if pos in reachable:
             try:
                 self.engine.move_entity(actor, pos)
-            except MovementError:
-                pass
+            except MovementError as err:
+                self.log_lines.append(str(err) or "Нельзя туда пройти.")
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Return False to quit the app."""

@@ -237,6 +237,7 @@ Game/
 | 2026-12-15 | Hit% в `combat_engine/hit_chance.py`; звук процедурно без бинарных ассетов | UI информативен; репозиторий лёгкий; ядро без pygame |
 | 2026-12-15 | ПКМ-инспектор + mute V; SFX на Attack/AOE/Heal/End | Тактильный отклик без внешних .wav |
 | 2026-12-15 | Метла: `broom_closet` вместо `narrow_bridge`; flee Esc×2 в embedded | `narrow_bridge` запирал мили без пути; soft hazard не должен softlock |
+| 2026-12-16 | ЛКМ по врагу: сближение+атака; VFX ждёт ход ИИ; доспех AC14/HP14 | Молчаливый OutOfRange = «0 урона»; урон рисовался до анимации хода |
 
 ## Next (suggested order)
 
