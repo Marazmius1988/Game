@@ -48,6 +48,20 @@ class CombatScene(Scene):
         self._reward_font = get_font("consolas", 16)
         if spec.intro:
             self.ctrl.log_lines.insert(0, spec.intro)
+        from combat_engine.loader import PLAYER_TEAM
+
+        briefing = list(spec.briefing or ())
+        if not briefing and spec.intro:
+            briefing = [spec.intro]
+        foes = [e.name for e in entities if e.team != PLAYER_TEAM]
+        unique_foes: list[str] = []
+        for name in foes:
+            if name not in unique_foes:
+                unique_foes.append(name)
+        if unique_foes:
+            briefing.append("Противники: " + ", ".join(unique_foes) + ".")
+        if briefing:
+            self.ctrl.set_briefing(spec.title or "Бой", briefing)
 
     def _sheet(self) -> CharacterSheet:
         world = self._world()
@@ -86,12 +100,16 @@ class CombatScene(Scene):
             world._status_msg = f"Победа: {self.spec.title}"
             if sync.xp_gained or sync.gold_cp or sync.loot:
                 world._status_msg += f" · +{sync.xp_gained} XP"
+        elif getattr(self.ctrl, "fled", False):
+            world._status_msg = f"Вы отступили: {self.spec.title} (ещё здесь)."
         else:
             world._status_msg = f"Поражение… Вы отступаете (HP {sheet.hp})."
         world._status_timer = 3.5
         if hasattr(self.host, "_msg"):
             if sync.won:
                 self.host._msg = f"Враг повержен: {self.spec.title}."  # noqa: SLF001
+            elif getattr(self.ctrl, "fled", False):
+                self.host._msg = "Вы отступили. Hazard остался — можно вернуться."  # noqa: SLF001
             else:
                 self.host._msg = "Вы едва унесли ноги."  # noqa: SLF001
             self.host._msg_timer = 3.5  # noqa: SLF001

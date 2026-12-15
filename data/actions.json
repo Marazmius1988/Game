@@ -7,7 +7,7 @@
     "damage_type": "slashing",
     "range_cells": 1,
     "is_attack": true,
-    "description": "Рубящая атака в ближнем бою"
+    "description": "Основная атака воина: подойдите вплотную и бейте ЛКМ."
   },
   "shield_bash": {
     "name": "Удар щитом",
@@ -20,7 +20,7 @@
     "apply_condition": "prone",
     "condition_duration_turns": 1,
     "is_attack": true,
-    "description": "Бонусный удар, может сбить с ног"
+    "description": "Бонус после/вместо основной атаки: лёгкий урон и шанс сбить с ног."
   },
   "shortbow": {
     "name": "Короткий лук",
@@ -31,7 +31,7 @@
     "range_cells": 6,
     "is_attack": true,
     "tags": ["ranged", "sneak_attack_weapon"],
-    "description": "Дальнобойная атака (6 клеток)"
+    "description": "Стрельба на дистанцию до 6 клеток — не нужно подходить вплотную."
   },
   "dagger": {
     "name": "Кинжал",
@@ -42,7 +42,7 @@
     "range_cells": 1,
     "is_attack": true,
     "tags": ["finesse", "light", "sneak_attack_weapon"],
-    "description": "Лёгкое оружие ближнего боя"
+    "description": "Ближний удар ловкостью; у плута может усилить скрытую атаку."
   },
   "second_wind": {
     "name": "Второе дыхание",
@@ -55,7 +55,7 @@
     "is_attack": false,
     "is_heal": true,
     "tags": ["second_wind"],
-    "description": "Воин: 1d10 + уровень HP; 1 раз за бой"
+    "description": "Лечит вас (бонусное). Один раз за весь бой — берегите на критический момент."
   },
   "dash": {
     "name": "Рывок",
@@ -66,7 +66,7 @@
     "range_cells": 0,
     "is_attack": false,
     "tags": ["dash"],
-    "description": "Прибавить speed_cells к запасу движения"
+    "description": "Потратьте действие, чтобы пройти дальше в этот ход (добавляет движение)."
   },
   "disengage": {
     "name": "Отход",
@@ -77,7 +77,7 @@
     "range_cells": 0,
     "is_attack": false,
     "tags": ["disengage"],
-    "description": "Выход из зоны досягаемости без атаки по возможности"
+    "description": "Безопасный отход: враг рядом не получит атаку по возможности, когда вы уходите."
   },
   "dodge": {
     "name": "Уклонение",
@@ -90,7 +90,7 @@
     "apply_condition": "dodging",
     "condition_duration_turns": -1,
     "tags": ["dodge"],
-    "description": "Атаки по вам совершаются с помехой до вашего следующего хода"
+    "description": "Защитная стойка: атаки по вам идут с помехой до вашего следующего хода."
   },
   "cunning_disengage": {
     "name": "Отход",
@@ -107,11 +107,11 @@
     "name": "Огненный снаряд",
     "action_type": "action",
     "ability": "int",
-    "damage_formula": "1d10",
+    "damage_formula": "1d10+3",
     "damage_type": "fire",
     "range_cells": 12,
     "is_attack": true,
-    "description": "Заговор мага: одиночная огненная атака"
+    "description": "Дальний огненный заговор мага. ЛКМ по врагу в пределах 12 клеток."
   },
   "burning_hands": {
     "name": "Огненные ладони",
@@ -126,7 +126,7 @@
     "cooldown_turns": 3,
     "is_attack": false,
     "tags": ["aoe", "spell"],
-    "description": "AOE огонь: спасбросок ЛОВ, половина при успехе"
+    "description": "Конус огня по клеткам: враги делают спас ЛОВ (половина урона при успехе)."
   },
   "thunderwave": {
     "name": "Волна грома",
@@ -151,7 +151,7 @@
     "damage_type": "bludgeoning",
     "range_cells": 1,
     "is_attack": true,
-    "description": "Простое дробящее оружие"
+    "description": "Ближний удар жреца. Подойдите и бейте ЛКМ."
   },
   "healing_word": {
     "name": "Слово лечения",
@@ -163,7 +163,7 @@
     "cooldown_turns": 1,
     "is_attack": false,
     "is_heal": true,
-    "description": "Бонусное лечение союзника на расстоянии"
+    "description": "Бонусом лечит союзника (или вас) на расстоянии — не тратит основное действие."
   },
   "potion_healing": {
     "name": "Зелье лечения",
@@ -203,22 +203,22 @@
     "name": "Секира",
     "action_type": "action",
     "ability": "str",
-    "damage_formula": "1d12+4",
+    "damage_formula": "1d12+3",
     "damage_type": "slashing",
     "range_cells": 1,
     "is_attack": true,
-    "description": "Тяжёлое двуручное оружие"
+    "description": "Тяжёлый ближний удар варвара — максимальный разовый урон."
   },
   "reckless_strike": {
     "name": "Безрассудный удар",
     "action_type": "bonus_action",
     "ability": "str",
-    "damage_formula": "1d6+4",
+    "damage_formula": "1d6+3",
     "damage_type": "slashing",
     "range_cells": 1,
     "cooldown_turns": 1,
     "is_attack": true,
-    "description": "Бонусная атака варвара"
+    "description": "Бонусный удар рядом с основной атакой; сильнее обычного кинжала."
   },
   "scimitar": {
     "name": "Скимитар",

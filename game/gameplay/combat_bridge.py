@@ -134,12 +134,15 @@ def _action_from_library(library: ContentLibrary, action_id: str) -> Action | No
 
 
 def _weapon_action_ids(sheet: CharacterSheet, party: PartyState) -> list[str]:
-    """Prefer sheet.combat_action_ids, then equipped weapon, else class defaults."""
+    """Class kit first, then equipped weapon (never before the class attack)."""
     ids: list[str] = []
     if sheet.combat_action_ids:
         ids.extend(sheet.combat_action_ids)
+    else:
+        ids.extend(_CLASS_ACTIONS.get(sheet.class_id, ["fist"]))
+
     weapon_id = (sheet.equipped_weapon_id or "").strip()
-    if not weapon_id and not sheet.combat_action_ids:
+    if not weapon_id:
         for item_id in party.inventory.stacks:
             try:
                 it = get_item(item_id)
@@ -153,9 +156,8 @@ def _weapon_action_ids(sheet: CharacterSheet, party: PartyState) -> list[str]:
         aid = raw_items.get(weapon_id) or _WEAPON_ITEM_ACTIONS.get(weapon_id)
         if aid:
             ids.append(aid)
-    if not sheet.combat_action_ids:
-        ids.extend(_CLASS_ACTIONS.get(sheet.class_id, ["fist"]))
-    # Dedupe preserving order
+
+    # Dedupe preserving order (class longsword wins over inventory shortsword)
     seen: set[str] = set()
     out: list[str] = []
     for a in ids:

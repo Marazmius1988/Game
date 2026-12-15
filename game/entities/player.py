@@ -80,9 +80,10 @@ class Player(Entity):
             (x - half_w, y + half_h),
             (x + half_w, y + half_h),
         )
+        ts = getattr(tilemap, "tile_size", config.TILE_SIZE)
         for px, py in points:
-            tx = int(px // config.TILE_SIZE)
-            ty = int(py // config.TILE_SIZE)
+            tx = int(px // ts)
+            ty = int(py // ts)
             if tilemap.blocks(tx, ty):
                 return True
         return False

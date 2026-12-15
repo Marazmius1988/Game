@@ -174,6 +174,25 @@ class CharacterSprite:
         s = self.spec.scale
         pygame.draw.rect(surf, color, (x * s, y * s, w * s, h * s))
 
+    def _px3(
+        self,
+        surf: pygame.Surface,
+        x: int,
+        y: int,
+        w: int,
+        h: int,
+        color: Color,
+        *,
+        lit: bool = True,
+    ) -> None:
+        """Filled block with top highlight and bottom shade for readable depth."""
+        self._px(surf, x, y, w, h, color)
+        if w >= 2 and h >= 2 and lit:
+            self._px(surf, x, y, w, 1, _shade(color, 28))
+            self._px(surf, x, y + h - 1, w, 1, _shade(color, -28))
+            if w >= 3:
+                self._px(surf, x, y + 1, 1, max(1, h - 2), _shade(color, 14))
+
     def _has(self, *names: str) -> bool:
         feats = set(self.spec.features)
         return any(n in feats for n in names)
@@ -193,205 +212,286 @@ class CharacterSprite:
         return self._draw_humanoid(idle=idle, step=step, child=False)
 
     def _draw_broom(self) -> pygame.Surface:
-        surf = self._canvas(14, 24)
+        surf = self._canvas(16, 26)
         wood = self.spec.outfit_c
         bristle = _shade(self.spec.hair_c, 20)
-        self._px(surf, 6, 2, 2, 14, wood)
-        self._px(surf, 3, 15, 8, 3, bristle)
-        self._px(surf, 2, 18, 10, 3, bristle)
-        self._px(surf, 4, 21, 6, 2, _shade(bristle, -20))
+        self._px3(surf, 7, 1, 2, 16, wood)
+        self._px(surf, 7, 1, 1, 16, _shade(wood, 20))
+        # bound bristles
+        self._px3(surf, 3, 16, 10, 3, bristle)
+        self._px3(surf, 2, 19, 12, 3, _shade(bristle, -10))
+        self._px(surf, 4, 22, 8, 2, _shade(bristle, -25))
+        for i in range(5):
+            self._px(surf, 3 + i * 2, 22, 1, 3, _shade(bristle, -15 + i * 3))
+        self._px(surf, 6, 15, 4, 1, (90, 70, 40))
         return surf
 
     def _draw_wolf(self, *, idle: bool, step: int) -> pygame.Surface:
-        surf = self._canvas(22, 16)
+        surf = self._canvas(24, 18)
         fur = self.spec.skin_c
         dark = _shade(fur, -30)
+        belly = _shade(fur, 18)
         eye = (220, 200, 80)
-        # body
-        self._px(surf, 4, 6, 12, 5, fur)
-        self._px(surf, 14, 5, 5, 4, fur)  # head
-        self._px(surf, 18, 6, 2, 2, dark)  # snout
-        self._px(surf, 16, 6, 1, 1, eye)
-        self._px(surf, 15, 3, 2, 2, dark)  # ear
-        self._px(surf, 3, 7, 2, 2, dark)  # tail tip
-        # legs
+        self._px3(surf, 4, 6, 12, 6, fur)
+        self._px(surf, 6, 9, 8, 2, belly)
+        self._px3(surf, 14, 4, 6, 5, fur)
+        self._px3(surf, 19, 6, 3, 3, dark)
+        self._px(surf, 17, 5, 1, 1, eye)
+        self._px(surf, 17, 6, 1, 1, (20, 15, 10))
+        self._px3(surf, 15, 2, 3, 3, dark)
+        self._px(surf, 16, 2, 1, 1, _shade(dark, 20))
+        self._px3(surf, 2, 7, 3, 2, dark)
+        self._px(surf, 1, 6, 2, 2, _shade(dark, -10))
         if idle or step == 0:
-            self._px(surf, 5, 11, 2, 4, dark)
-            self._px(surf, 8, 11, 2, 4, dark)
-            self._px(surf, 12, 11, 2, 4, dark)
-            self._px(surf, 15, 11, 2, 4, dark)
+            legs = ((5, 12), (9, 12), (13, 12), (16, 12))
         else:
-            self._px(surf, 4, 11, 2, 4, dark)
-            self._px(surf, 9, 11, 2, 4, dark)
-            self._px(surf, 11, 11, 2, 4, dark)
-            self._px(surf, 16, 11, 2, 4, dark)
+            legs = ((4, 12), (10, 12), (12, 12), (17, 12))
+        for lx, ly in legs:
+            self._px3(surf, lx, ly, 2, 4, dark, lit=False)
+            self._px(surf, lx, ly + 4, 2, 1, (25, 20, 18))
         if self._has("fangs"):
-            self._px(surf, 19, 7, 1, 2, (240, 240, 230))
+            self._px(surf, 21, 8, 1, 2, (240, 240, 230))
+            self._px(surf, 20, 8, 1, 1, (240, 240, 230))
         return surf
 
     def _draw_shadow(self) -> pygame.Surface:
-        surf = self._canvas(16, 24)
+        surf = self._canvas(18, 26)
         c = self.spec.skin_c
-        for i, (x, y, w, h) in enumerate(
-            [(5, 2, 6, 5), (4, 7, 8, 8), (3, 15, 10, 6), (2, 20, 12, 3)]
-        ):
-            self._px(surf, x, y, w, h, _shade(c, i * 5))
-        self._px(surf, 7, 5, 1, 1, (180, 40, 40))
-        self._px(surf, 10, 5, 1, 1, (180, 40, 40))
+        layers = [(6, 1, 6, 5), (4, 6, 10, 8), (3, 14, 12, 6), (2, 20, 14, 4)]
+        for i, (x, y, w, h) in enumerate(layers):
+            self._px(surf, x, y, w, h, _shade(c, -10 + i * 8))
+        # wisps
+        self._px(surf, 1, 18, 2, 5, _shade(c, 20))
+        self._px(surf, 15, 17, 2, 6, _shade(c, 15))
+        self._px(surf, 7, 4, 1, 1, (200, 40, 40))
+        self._px(surf, 11, 4, 1, 1, (200, 40, 40))
+        self._px(surf, 8, 6, 3, 1, (120, 20, 30))
         return surf
 
     def _draw_armor(self, *, idle: bool, step: int) -> pygame.Surface:
-        surf = self._canvas(16, 26)
+        surf = self._canvas(18, 28)
         metal = self.spec.outfit_c
         dark = _shade(metal, -40)
-        # empty helm
-        self._px(surf, 5, 2, 7, 6, metal)
-        self._px(surf, 6, 4, 5, 2, (10, 10, 15))
-        self._px(surf, 5, 8, 7, 8, metal)
-        self._px(surf, 4, 9, 2, 5, dark)  # arms
-        self._px(surf, 11, 9, 2, 5, dark)
+        shine = _shade(metal, 35)
+        self._px3(surf, 5, 1, 8, 7, metal)
+        self._px(surf, 6, 3, 6, 3, (8, 8, 14))
+        self._px(surf, 7, 4, 4, 1, shine)
+        # crest
+        self._px(surf, 8, 0, 2, 2, (160, 40, 48))
+        self._px3(surf, 5, 8, 8, 9, metal)
+        self._px(surf, 6, 10, 6, 1, dark)
+        self._px(surf, 6, 13, 6, 1, dark)
+        self._px3(surf, 3, 9, 2, 6, dark)
+        self._px3(surf, 13, 9, 2, 6, dark)
         if idle:
-            self._px(surf, 5, 16, 3, 7, metal)
-            self._px(surf, 9, 16, 3, 7, metal)
+            legs = ((5, 17), (10, 17))
         elif step == 0:
-            self._px(surf, 4, 16, 3, 7, metal)
-            self._px(surf, 10, 16, 3, 7, metal)
+            legs = ((4, 17), (11, 17))
         else:
-            self._px(surf, 6, 16, 3, 7, metal)
-            self._px(surf, 8, 16, 3, 7, metal)
-        self._px(surf, 5, 23, 3, 2, dark)
-        self._px(surf, 9, 23, 3, 2, dark)
+            legs = ((6, 17), (9, 17))
+        for lx, ly in legs:
+            self._px3(surf, lx, ly, 3, 8, metal)
+            self._px(surf, lx, ly + 8, 3, 2, dark)
         return surf
 
     def _draw_humanoid(self, *, idle: bool, step: int, child: bool) -> pygame.Surface:
         short = child or self.spec.race_id in {"gnome", "halfling", "goblinoid"} or self._has("small")
         dwarf = self.spec.race_id == "dwarf"
+        cls = (self.spec.class_id or "").lower()
         if short:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 14, 18, 3, 7, 11, 15
+            gw, gh, head_y, torso_y, leg_y, boot_y = 16, 20, 4, 8, 13, 17
         elif dwarf:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 16, 20, 3, 8, 13, 17
+            gw, gh, head_y, torso_y, leg_y, boot_y = 18, 22, 4, 9, 14, 19
         else:
-            gw, gh, head_y, torso_y, leg_y, boot_y = 16, 24, 3, 9, 16, 21
+            gw, gh, head_y, torso_y, leg_y, boot_y = 18, 28, 4, 10, 18, 24
 
-        surf = self._canvas(gw + 4, gh + 2)
-        ox = 2
+        surf = self._canvas(gw + 6, gh + 2)
+        ox = 3
         skin = self.spec.skin_c
         hair = self.spec.hair_c
         outfit = self.spec.outfit_c
-        pants = _shade(outfit, -25)
-        boot = (30, 25, 20)
-        outline = (20, 18, 22)
+        pants = _shade(outfit, -30)
+        boot = (28, 22, 18)
+        outline = (18, 16, 20)
         ghost = self._has("ghost") or self.spec.race_id == "spirit"
         if ghost:
             skin = _shade(skin, 15)
             outfit = _shade(outfit, 20)
 
-        # legs
+        # —— legs ——
         lw = 3 if not short else 2
         if idle:
-            self._px(surf, ox + 5, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 8, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 5, boot_y, lw, 2, boot)
-            self._px(surf, ox + 8, boot_y, lw, 2, boot)
+            legs = ((ox + 5, leg_y), (ox + 9, leg_y))
+            boots = ((ox + 5, boot_y), (ox + 9, boot_y))
         elif step == 0:
-            self._px(surf, ox + 4, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 9, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 3, boot_y, lw, 2, boot)
-            self._px(surf, ox + 10, boot_y, lw, 2, boot)
+            legs = ((ox + 4, leg_y), (ox + 10, leg_y))
+            boots = ((ox + 3, boot_y), (ox + 11, boot_y))
         else:
-            self._px(surf, ox + 6, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 7, leg_y, lw, boot_y - leg_y, pants)
-            self._px(surf, ox + 6, boot_y, lw, 2, boot)
-            self._px(surf, ox + 8, boot_y, lw, 2, boot)
+            legs = ((ox + 6, leg_y), (ox + 8, leg_y))
+            boots = ((ox + 6, boot_y), (ox + 9, boot_y))
+        for lx, ly in legs:
+            self._px3(surf, lx, ly, lw, boot_y - leg_y, pants)
+        for bx, by in boots:
+            self._px3(surf, bx, by, lw + 1, 2, boot, lit=False)
 
-        # torso
-        tw = 7 if not short else 6
+        # —— torso / class silhouette ——
+        tw = 8 if not short else 6
         th = leg_y - torso_y
-        self._px(surf, ox + 4, torso_y, tw, th, outfit)
-        if self._has("dress", "torn_dress", "robe"):
-            self._px(surf, ox + 3, torso_y + th - 2, tw + 2, 4, _shade(outfit, -10))
-        if self._has("cloak"):
-            self._px(surf, ox + 3, torso_y, 2, th + 2, _shade(outfit, -35))
-        if self._has("apron"):
-            self._px(surf, ox + 5, torso_y + 2, 4, th - 1, (200, 195, 180))
-        if self._has("muscle"):
-            self._px(surf, ox + 3, torso_y + 1, 2, 4, _shade(skin, -10))
-            self._px(surf, ox + 10, torso_y + 1, 2, 4, _shade(skin, -10))
+        self._px3(surf, ox + 4, torso_y, tw, th, outfit)
+        # belt
+        self._px(surf, ox + 4, torso_y + th - 2, tw, 1, _shade(outfit, -40))
+        self._px(surf, ox + 7, torso_y + th - 2, 2, 1, (180, 150, 60))
 
-        # arm
-        self._px(surf, ox + 10 if not short else ox + 9, torso_y + 1, 2, 4, skin)
+        if self._has("dress", "torn_dress", "robe") or cls in {"mage", "cleric", "noble"}:
+            skirt = _shade(outfit, -12)
+            self._px3(surf, ox + 3, torso_y + th - 3, tw + 2, 5, skirt)
+            if self._has("torn_dress"):
+                self._px(surf, ox + 4, torso_y + th + 1, 2, 2, (20, 18, 22))
+        if self._has("cloak") or cls == "ranger":
+            self._px3(surf, ox + 2, torso_y, 2, th + 3, _shade(outfit, -40))
+            self._px(surf, ox + 2, torso_y + th + 2, 3, 1, _shade(outfit, -50))
+        if self._has("apron") or cls == "bartender":
+            self._px3(surf, ox + 5, torso_y + 2, 5, th - 1, (210, 205, 190))
+            self._px(surf, ox + 6, torso_y + 4, 3, 1, (160, 40, 50))
+        if self._has("muscle") or cls == "barbarian":
+            self._px3(surf, ox + 3, torso_y + 1, 2, 5, _shade(skin, -8))
+            self._px3(surf, ox + 11, torso_y + 1, 2, 5, _shade(skin, -8))
+            # fur waist
+            self._px(surf, ox + 4, torso_y + th - 3, tw, 2, (90, 70, 45))
+        if cls == "warrior":
+            # chest plate
+            self._px(surf, ox + 5, torso_y + 1, tw - 2, 3, _shade(outfit, 25))
+            self._px(surf, ox + 6, torso_y + 2, 1, 2, _shade(outfit, 40))
+        if cls == "rogue":
+            self._px(surf, ox + 5, torso_y + 2, tw - 2, 1, _shade(outfit, -45))
+            self._px(surf, ox + 5, torso_y + 5, tw - 2, 1, _shade(outfit, -45))
 
-        # head
-        hw, hh = (6, 5) if not short else (7, 5)
+        # front arm
+        arm_x = ox + 11 if not short else ox + 9
+        self._px3(surf, arm_x, torso_y + 1, 2, 5, skin)
+        self._px(surf, arm_x, torso_y + 5, 2, 1, _shade(skin, -20))
+
+        # —— head ——
+        hw, hh = (7, 6) if not short else (7, 5)
         hx = ox + 5
-        self._px(surf, hx, head_y, hw, hh, skin)
+        self._px3(surf, hx, head_y, hw, hh, skin)
+        # nose hint
+        self._px(surf, hx + hw - 1, head_y + 2, 1, 2, _shade(skin, -15))
+
         if not self._has("bald"):
-            self._px(surf, hx, head_y - 1, hw, 2, hair)
-            self._px(surf, hx - 1, head_y, 1, 3, hair)
+            self._px3(surf, hx, head_y - 2, hw, 3, hair, lit=False)
+            self._px(surf, hx - 1, head_y, 1, 4, hair)
+            if not short:
+                self._px(surf, hx + hw, head_y + 1, 1, 3, hair)
+
         if self.spec.race_id == "tiefling" or self._has("horns"):
-            horn = (40, 30, 35)
-            self._px(surf, hx, head_y - 3, 2, 3, horn)
-            self._px(surf, hx + hw - 2, head_y - 3, 2, 3, horn)
+            horn = (45, 32, 38)
+            self._px3(surf, hx, head_y - 4, 2, 4, horn, lit=False)
+            self._px3(surf, hx + hw - 2, head_y - 4, 2, 4, horn, lit=False)
+            self._px(surf, hx - 1, head_y - 3, 1, 1, horn)
+            self._px(surf, hx + hw, head_y - 3, 1, 1, horn)
         if self.spec.race_id in {"elf", "half_elf"} or self._has("ears"):
+            self._px(surf, hx + hw, head_y + 1, 3, 2, skin)
+            self._px(surf, hx + hw + 2, head_y, 1, 1, skin)
+        if self.spec.race_id == "goblinoid":
+            self._px(surf, hx - 2, head_y + 1, 2, 2, skin)
             self._px(surf, hx + hw, head_y + 1, 2, 2, skin)
-        if self.spec.race_id == "goblinoid" or self._has("ears"):
-            self._px(surf, hx - 1, head_y + 1, 2, 2, skin)
-            self._px(surf, hx + hw, head_y + 1, 2, 2, skin)
-        if self.spec.race_id == "gnome" or self._has("hat"):
-            hat = (50, 120, 70) if self.spec.race_id == "gnome" else _shade(outfit, 20)
-            self._px(surf, hx, head_y - 2, hw, 2, hat)
-            self._px(surf, hx + 1, head_y - 3, hw - 2, 1, hat)
+        if self.spec.race_id == "gnome" or self._has("hat") or cls == "mage":
+            hat = (55, 40, 90) if cls == "mage" else ((50, 120, 70) if self.spec.race_id == "gnome" else _shade(outfit, 20))
+            self._px3(surf, hx - 1, head_y - 2, hw + 2, 2, hat)
+            self._px3(surf, hx + 1, head_y - 5, hw - 2, 3, hat)
+            if cls == "mage":
+                self._px(surf, hx + hw // 2, head_y - 6, 2, 1, (200, 180, 60))
+        if cls == "warrior":
+            # nasal helm
+            self._px3(surf, hx, head_y - 1, hw, 2, _shade(outfit, 10), lit=False)
+            self._px(surf, hx + hw // 2, head_y + 1, 1, 3, _shade(outfit, -20))
         if self._has("scarf"):
-            self._px(surf, hx, head_y + hh - 1, hw, 2, (160, 40, 50))
-        if self._has("hood"):
-            self._px(surf, hx - 1, head_y - 1, hw + 2, 3, _shade(outfit, -20))
-        # eye
+            self._px3(surf, hx, head_y + hh - 1, hw, 2, (160, 40, 50))
+        if self._has("hood") or cls == "rogue":
+            hood = _shade(outfit, -25)
+            self._px3(surf, hx - 1, head_y - 2, hw + 2, 3, hood, lit=False)
+            self._px(surf, hx - 1, head_y + 1, 1, 3, hood)
+            self._px(surf, hx + hw, head_y + 1, 1, 3, hood)
+
         eye = (255, 200, 80) if self.spec.race_id == "tiefling" else outline
         if ghost:
             eye = (200, 230, 255)
+        if self.spec.race_id == "undead" or self._has("rot"):
+            eye = (80, 200, 90)
         self._px(surf, hx + hw - 2, head_y + 2, 1, 1, eye)
+        self._px(surf, hx + hw - 2, head_y + 3, 1, 1, (240, 240, 240))
+
         if self._has("bite_marks"):
             self._px(surf, hx + 1, head_y + 3, 1, 1, (140, 40, 50))
             self._px(surf, hx + 2, head_y + 4, 1, 1, (140, 40, 50))
         if self._has("rot") or self.spec.race_id == "undead":
-            self._px(surf, hx + 1, head_y + 3, 2, 1, _shade(skin, -40))
+            self._px(surf, hx + 1, head_y + 3, 2, 1, _shade(skin, -45))
+            self._px(surf, hx + 3, head_y + 4, 1, 1, (40, 60, 40))
         if dwarf or self.spec.race_id == "gnome":
-            self._px(surf, hx, head_y + hh, hw - 1, 2, (210, 200, 180))
+            beard = (210, 200, 180) if dwarf else (180, 160, 120)
+            self._px3(surf, hx, head_y + hh, hw - 1, 3, beard, lit=False)
+            self._px(surf, hx + 1, head_y + hh + 2, hw - 3, 1, _shade(beard, -20))
 
-        # gear
-        if self._has("sword", "rapier", "scimitar", "dagger", "club", "axe", "spear"):
-            blade = (200, 200, 210)
-            self._px(surf, ox + 12, torso_y, 1, 8, blade)
-            self._px(surf, ox + 11, torso_y + 7, 3, 1, (90, 70, 40))
-        if self._has("shield"):
-            self._px(surf, ox + 2, torso_y + 1, 3, 5, (90, 100, 120))
-            self._px(surf, ox + 3, torso_y + 2, 1, 3, (160, 160, 180))
-        if self._has("bow"):
-            self._px(surf, ox + 12, torso_y - 1, 1, 9, (120, 90, 50))
-        if self._has("staff"):
-            self._px(surf, ox + 12, head_y, 1, boot_y - head_y + 1, (100, 70, 40))
-            self._px(surf, ox + 11, head_y, 3, 2, (120, 80, 180))
-        if self._has("holy_symbol"):
-            self._px(surf, ox + 6, torso_y + 2, 3, 3, (200, 170, 60))
-            self._px(surf, ox + 7, torso_y + 1, 1, 5, (200, 170, 60))
+        # —— gear (distinct silhouettes) ——
+        if self._has("sword", "rapier", "scimitar") or cls == "warrior":
+            blade = (210, 210, 220)
+            self._px(surf, ox + 14, torso_y - 1, 1, 10, blade)
+            self._px(surf, ox + 14, torso_y - 1, 1, 2, (240, 240, 250))
+            self._px(surf, ox + 13, torso_y + 8, 3, 1, (90, 70, 40))
+            self._px(surf, ox + 14, torso_y + 9, 1, 2, (70, 50, 30))
+        if self._has("dagger") or cls == "rogue":
+            self._px(surf, ox + 14, torso_y + 2, 1, 5, (200, 200, 210))
+            self._px(surf, ox + 13, torso_y + 6, 3, 1, (80, 60, 40))
+            self._px(surf, ox + 2, torso_y + 3, 1, 4, (200, 200, 210))
+        if self._has("axe") or cls == "barbarian":
+            self._px(surf, ox + 14, torso_y, 1, 9, (90, 60, 35))
+            self._px3(surf, ox + 13, torso_y, 4, 3, (160, 160, 170))
+        if self._has("shield") or cls == "warrior":
+            self._px3(surf, ox + 1, torso_y + 1, 4, 6, (85, 95, 115))
+            self._px(surf, ox + 2, torso_y + 2, 2, 4, (150, 155, 175))
+            self._px(surf, ox + 3, torso_y + 3, 1, 2, (180, 40, 48))
+        if self._has("bow") or cls == "ranger":
+            self._px(surf, ox + 14, torso_y - 2, 1, 12, (120, 85, 45))
+            self._px(surf, ox + 15, torso_y, 1, 8, (180, 170, 140))
+            # quiver
+            self._px3(surf, ox + 3, torso_y + 2, 2, 5, (90, 60, 40))
+            self._px(surf, ox + 3, torso_y + 1, 1, 2, (200, 200, 210))
+            self._px(surf, ox + 4, torso_y + 1, 1, 2, (200, 200, 210))
+        if self._has("staff") or cls == "mage":
+            self._px(surf, ox + 14, head_y, 1, boot_y - head_y + 1, (100, 70, 40))
+            self._px3(surf, ox + 13, head_y - 1, 3, 3, (140, 90, 200))
+            self._px(surf, ox + 14, head_y, 1, 1, (220, 200, 255))
+        if self._has("holy_symbol") or cls == "cleric":
+            self._px(surf, ox + 7, torso_y + 2, 3, 3, (210, 180, 70))
+            self._px(surf, ox + 8, torso_y + 1, 1, 5, (210, 180, 70))
+            self._px(surf, ox + 6, torso_y + 3, 5, 1, (210, 180, 70))
+        if self._has("rapier") or cls == "noble":
+            self._px(surf, ox + 14, torso_y, 1, 9, (220, 220, 230))
+            self._px(surf, ox + 13, torso_y + 1, 3, 1, (180, 150, 60))
         if self._has("mug"):
-            self._px(surf, ox + 11, torso_y + 3, 3, 3, (100, 60, 40))
+            self._px3(surf, ox + 13, torso_y + 3, 3, 4, (100, 60, 40))
+            self._px(surf, ox + 14, torso_y + 4, 1, 2, (140, 40, 50))
         if self._has("doll"):
-            self._px(surf, ox + 11, torso_y + 4, 3, 4, (120, 80, 60))
+            self._px3(surf, ox + 13, torso_y + 4, 3, 5, (140, 90, 70))
+            self._px(surf, ox + 14, torso_y + 4, 1, 1, skin)
         if self._has("ribbon"):
-            self._px(surf, hx + 1, head_y - 1, 2, 1, (180, 40, 60))
+            self._px(surf, hx + 1, head_y - 1, 3, 1, (180, 40, 60))
+            self._px(surf, hx + 2, head_y, 1, 2, (180, 40, 60))
         if self._has("coin_pouch"):
-            self._px(surf, ox + 4, leg_y - 1, 3, 2, (160, 130, 50))
+            self._px3(surf, ox + 4, leg_y - 1, 3, 3, (160, 130, 50))
         if self._has("earrings"):
-            self._px(surf, hx + hw, head_y + 3, 1, 1, (220, 180, 60))
+            self._px(surf, hx + hw, head_y + 3, 1, 2, (220, 180, 60))
         if self._has("cards"):
-            self._px(surf, ox + 11, torso_y + 2, 3, 4, (220, 210, 200))
+            self._px3(surf, ox + 13, torso_y + 2, 3, 5, (230, 220, 210))
+            self._px(surf, ox + 14, torso_y + 3, 1, 2, (160, 40, 50))
         if self._has("shambling"):
-            self._px(surf, ox + 3, torso_y + 2, 2, 2, _shade(skin, -25))
+            self._px(surf, ox + 3, torso_y + 2, 2, 3, _shade(skin, -30))
+            self._px(surf, ox + 12, torso_y + 4, 2, 2, (50, 70, 40))
 
         if ghost:
-            # translucency hint — lighter outline fringe
-            self._px(surf, ox + 3, boot_y + 1, tw + 2, 1, _shade(outfit, 40))
+            self._px(surf, ox + 3, boot_y + 1, tw + 2, 1, _shade(outfit, 45))
+            self._px(surf, ox + 2, boot_y + 2, tw + 4, 1, _shade(outfit, 25))
 
         return surf
 

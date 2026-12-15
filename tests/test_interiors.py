@@ -71,4 +71,17 @@ def test_buildings_link_to_interiors():
 def test_bake_interior():
     interior = get_interior("blood_of_vine")
     baked = interior.ensure_baked()
-    assert baked.get_width() == interior.width * 32
+    assert baked.get_width() == interior.width * interior.tile_size
+    assert baked.get_height() == interior.height * interior.tile_size
+    assert interior.tile_size >= 32
+
+
+def test_interior_tile_size_fills_window():
+    from game import config
+
+    tavern = get_interior("blood_of_vine")
+    # Small rooms must upscale so they are not a corner postage stamp.
+    assert tavern.tile_size > config.TILE_SIZE
+    map_w, map_h = tavern.pixel_size()
+    assert map_w >= config.WINDOW_WIDTH * 0.55
+    assert map_h >= config.WINDOW_HEIGHT * 0.55

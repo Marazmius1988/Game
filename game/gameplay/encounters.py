@@ -49,6 +49,8 @@ class EncounterSpec:
     title: str
     ambush: bool = False
     intro: str = ""
+    briefing: tuple[str, ...] = ()
+    """Optional multi-line story card shown before the fight starts."""
 
 
 ENCOUNTERS: dict[str, EncounterSpec] = {
@@ -62,11 +64,11 @@ ENCOUNTERS: dict[str, EncounterSpec] = {
     ),
     "broom_hazard": EncounterSpec(
         id="broom_hazard",
-        map_id="narrow_bridge",
+        map_id="broom_closet",
         monster_ids=("animated_broom",),
         clear_flag="cleared_broom_hazard",
         title="Ожившая метла",
-        intro="Метла срывается с места и бьёт сама.",
+        intro="В чулане метла срывается с места. Ближний бой — или бегите (Esc).",
     ),
     "shadow_hazard": EncounterSpec(
         id="shadow_hazard",
@@ -108,9 +110,15 @@ ENCOUNTERS: dict[str, EncounterSpec] = {
         map_id="ruins",
         monster_ids=("animated_armor", "shadow"),
         clear_flag="cleared_house_wrath",
-        title="Гнев Дома",
+        title="Гнев Дома Дёрстов",
         ambush=True,
-        intro="Дом не отпускает. Тени и железо встают на пороге.",
+        intro="Дом не отпускает чужаков с правдой о ритуале.",
+        briefing=(
+            "Это не засада с улицы — сам особняк бьёт в ответ.",
+            "После ритуала в подвале дом оживляет стражей: пустой доспех",
+            "с нижних залов и тень, выползшую из склепа.",
+            "Победите их, затем снова выйдите (Esc) и скажите Розе правду.",
+        ),
     ),
     "assault_parriwimple": EncounterSpec(
         id="assault_parriwimple",

@@ -91,6 +91,22 @@ class MovementTween:
     def done(self) -> bool:
         return self.segment >= len(self.points) - 1 and self.t >= 1.0
 
+    def remaining_seconds(self) -> float:
+        """Estimated time until this tween finishes (for sequencing attack VFX)."""
+        if self.done or len(self.points) < 2 or self.speed <= 0:
+            return 0.0
+        dist = 0.0
+        seg = self.segment
+        u = self.t
+        while seg < len(self.points) - 1:
+            a = self.points[seg]
+            b = self.points[seg + 1]
+            seg_len = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+            dist += (1.0 - u) * seg_len
+            seg += 1
+            u = 0.0
+        return dist / self.speed
+
     def position(self) -> tuple[float, float]:
         if not self.points:
             return (0.0, 0.0)
@@ -130,12 +146,16 @@ class MeleeFlash:
     y: float
     duration: float = MELEE_FLASH_DURATION
     age: float = 0.0
+    delay: float = 0.0
 
     @property
     def done(self) -> bool:
-        return self.age >= self.duration
+        return self.age >= self.duration + self.delay
 
     def update(self, dt: float) -> None:
+        if self.delay > 0:
+            self.delay = max(0.0, self.delay - dt)
+            return
         self.age += dt
 
 
@@ -147,13 +167,17 @@ class Projectile:
     y1: float
     duration: float = PROJECTILE_DURATION
     age: float = 0.0
+    delay: float = 0.0
     color: tuple[int, int, int] = (240, 210, 120)
 
     @property
     def done(self) -> bool:
-        return self.age >= self.duration
+        return self.age >= self.duration + self.delay
 
     def update(self, dt: float) -> None:
+        if self.delay > 0:
+            self.delay = max(0.0, self.delay - dt)
+            return
         self.age += dt
 
     def position(self) -> tuple[float, float]:
@@ -277,6 +301,12 @@ class VFXManager:
             return (0, 0)
         return self.shake.offset()
 
+    def movement_hold_delay(self) -> float:
+        """Seconds to wait so attack/damage VFX play after current move tweens."""
+        if not self.movements:
+            return 0.0
+        return max(m.remaining_seconds() for m in self.movements)
+
     def handle_event(
         self,
         event: CombatEvent,
@@ -341,8 +371,15 @@ class VFXManager:
             target = by_id.get(str(p.get("target_id", "")))
             if attacker is None or target is None:
                 return
+            # Wait for mover to finish walking before swing/shot (AI: move then hit).
+            hold = self.movement_hold_delay()
             ax, ay = self.get_visual(attacker.id, attacker.position)
             tx, ty = self.get_visual(target.id, target.position)
+            # If attacker is mid-tween, aim from the end of their path (landing cell).
+            for move in self.movements:
+                if move.entity_id == attacker.id and move.points:
+                    ax, ay = move.points[-1]
+                    break
             action_name = str(p.get("action_name", ""))
             range_cells = 1
             for action in attacker.actions:
@@ -351,13 +388,15 @@ class VFXManager:
                     break
             hit = bool(p.get("hit"))
             is_crit = bool(p.get("is_crit"))
-            impact_delay = 0.05
+            impact_delay = hold + 0.05
             if range_cells <= 1:
-                self.flashes.append(MeleeFlash(x=tx, y=ty))
-                impact_delay = MELEE_FLASH_DURATION * 0.35
+                self.flashes.append(MeleeFlash(x=tx, y=ty, delay=hold))
+                impact_delay = hold + MELEE_FLASH_DURATION * 0.35
             else:
-                self.projectiles.append(Projectile(x0=ax, y0=ay, x1=tx, y1=ty))
-                impact_delay = PROJECTILE_DURATION
+                self.projectiles.append(
+                    Projectile(x0=ax, y0=ay, x1=tx, y1=ty, delay=hold)
+                )
+                impact_delay = hold + PROJECTILE_DURATION
             if not hit:
                 self.floats.append(
                     FloatingText(
@@ -381,11 +420,14 @@ class VFXManager:
                 str(p.get("target_id", "")),
                 target.position if target else (0, 0),
             )
-            # Prefer slight delay if a projectile is in flight toward this spot
-            delay = 0.0
+            # After move tween + any in-flight projectile toward this impact
+            delay = self.movement_hold_delay()
             for proj in self.projectiles:
                 if math.hypot(proj.x1 - tx, proj.y1 - ty) < CELL:
-                    delay = max(delay, max(0.0, proj.duration - proj.age))
+                    delay = max(
+                        delay,
+                        proj.delay + max(0.0, proj.duration - proj.age),
+                    )
             if critical:
                 self.floats.append(
                     FloatingText(
@@ -567,6 +609,8 @@ class VFXManager:
         ox, oy = shake
 
         for flash in self.flashes:
+            if flash.delay > 0:
+                continue
             t = flash.age / max(1e-6, flash.duration)
             alpha = int(220 * (1.0 - t))
             radius = int(8 + 18 * t)
@@ -584,6 +628,8 @@ class VFXManager:
             surface.blit(surf, (int(flash.x - radius - 2) + ox, int(flash.y - radius - 2) + oy))
 
         for proj in self.projectiles:
+            if proj.delay > 0:
+                continue
             px, py = proj.position()
             pygame.draw.circle(surface, proj.color, (int(px) + ox, int(py) + oy), 5)
             pygame.draw.circle(surface, (255, 255, 240), (int(px) + ox, int(py) + oy), 2)

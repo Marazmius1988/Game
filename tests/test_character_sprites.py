@@ -71,11 +71,32 @@ def test_sprites_differ_by_race_and_cast():
 def test_playable_class_gear_sprites():
     mage = get_sprite("human", "mage", 2, features=("staff", "robe"))
     barb = get_sprite("dwarf", "barbarian", 2, features=("axe", "muscle"))
+    warrior = get_sprite("human", "warrior", 2, features=("sword", "shield"))
+    rogue = get_sprite("human", "rogue", 2, features=("dagger", "hood"))
     from game.gfx.character_sprites import encode_pc_visual, get_sprite_for_visual
 
     tiefling = get_sprite_for_visual(encode_pc_visual("tiefling", "rogue"), scale=2)
     assert tiefling is not None
     assert tiefling.spec.race_id == "tiefling"
     assert tiefling.spec.class_id == "rogue"
-    assert mage.frame(facing_right=True, moving=False, phase=0).get_width() > 0
-    assert barb.frame(facing_right=True, moving=False, phase=0).get_width() > 0
+    frames = [
+        mage.frame(facing_right=True, moving=False, phase=0),
+        barb.frame(facing_right=True, moving=False, phase=0),
+        warrior.frame(facing_right=True, moving=False, phase=0),
+        rogue.frame(facing_right=True, moving=False, phase=0),
+    ]
+    encoded = [pygame.image.tostring(f, "RGBA") for f in frames]
+    assert len(set(encoded)) == 4
+
+
+def test_prop_icons_match_names():
+    from game.gfx.prop_icons import draw_named_prop
+
+    surf = pygame.Surface((64, 64), pygame.SRCALPHA)
+    draw_named_prop(surf, name="Бокал вина", obj_id="wine_cup", kind="prop", px=0, py=0, ts=32)
+    glass = pygame.image.tostring(surf, "RGBA")
+    surf2 = pygame.Surface((64, 64), pygame.SRCALPHA)
+    draw_named_prop(surf2, name="Очаг", obj_id="hearth", kind="prop", px=0, py=0, ts=32)
+    hearth = pygame.image.tostring(surf2, "RGBA")
+    assert glass != hearth
+    assert any(px != 0 for px in glass)

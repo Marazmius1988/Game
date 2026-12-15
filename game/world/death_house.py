@@ -148,8 +148,11 @@ def death_house_interiors() -> dict[str, InteriorMap]:
                     x=4,
                     y=6,
                     blocks=True,
-                    examine="Метла дрожит сама по себе и бьёт, едва вы подходите.",
-                ),
+                    examine=(
+                        "Метла дрожит сама по себе. Подойдите вплотную (E) — бой в чулане; "
+                        "в бою можно бежать (Esc)."
+                    ),
+                )
             ],
         ),
         "dh_attic": _make(

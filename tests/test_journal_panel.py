@@ -44,8 +44,9 @@ def test_pickup_removes_floor_item():
     scene = InteriorScene(world, "dh_floor2")
     assert any(o.item_id == "durst_journal" for o in scene.interior.objects)
     obj = next(o for o in scene.interior.objects if o.item_id == "durst_journal")
-    scene.player.x = obj.x * config.TILE_SIZE + config.TILE_SIZE / 2
-    scene.player.y = obj.y * config.TILE_SIZE + config.TILE_SIZE / 2
+    ts = scene.interior.tile_size
+    scene.player.x = obj.x * ts + ts / 2
+    scene.player.y = obj.y * ts + ts / 2
     scene._examine()
     assert world.party.inventory.has("durst_journal")
     assert world.party.has_looted("dh_floor2", "durst_journal")

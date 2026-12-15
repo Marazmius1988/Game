@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import pygame
 
 from combat_engine.engine import CombatEngine, MovementError, OutOfRangeError
 from combat_engine.grid import BattleGrid, Pos, chebyshev
 from combat_engine.hit_chance import HitEstimate, estimate_hit_chance
-from combat_engine.loader import ContentLibrary, PLAYER_TEAM, build_encounter
+from combat_engine.loader import (
+    ENEMY_TEAM,
+    ContentLibrary,
+    PLAYER_TEAM,
+    build_encounter,
+)
 from combat_engine.models import Action, DamageType, Entity
 from ui_pygame.audio import CombatAudio, get_audio
 from ui_pygame.inspector import UnitInspector
@@ -109,6 +114,7 @@ class CombatController:
         self.hover_entity_id: str | None = None
         self.mouse_pos: tuple[int, int] = (0, 0)
         self.end_turn_rect = pygame.Rect(0, 0, 0, 0)
+        self.flee_rect = pygame.Rect(0, 0, 0, 0)
         self.new_party_rect = pygame.Rect(0, 0, 0, 0)
         self.action_rects: list[pygame.Rect] = []
         self._ai_busy = False
@@ -116,8 +122,14 @@ class CombatController:
         self._ai_due_ms = 0
         self._skip_busy = False
         self._skip_due_ms = 0
+        self._flee_armed = False
         self.request_menu = False
         self.request_return = False
+        self.fled = False
+        self.hover_action_index: int | None = None
+        self.briefing_title = ""
+        self.briefing_lines: list[str] = []
+        self.briefing_open = False
         if engine is not None and grid is not None and entities is not None:
             self._bind_engine(engine, grid, entities, start=True)
         else:
@@ -146,6 +158,9 @@ class CombatController:
         self._skip_due_ms = 0
         self.request_menu = False
         self.request_return = False
+        self.fled = False
+        self._flee_armed = False
+        self.hover_action_index = None
         self.vfx.clear()
         self.vfx.sync_entities(self.entities)
         self.inspector.clear()
@@ -153,6 +168,14 @@ class CombatController:
         if start and not self.engine._started:  # noqa: SLF001 — lifecycle gate
             self.engine.start()
         self._maybe_schedule_ai()
+
+    def set_briefing(self, title: str, lines: Sequence[str]) -> None:
+        self.briefing_title = title
+        self.briefing_lines = [str(x) for x in lines if str(x).strip()]
+        self.briefing_open = bool(self.briefing_lines)
+
+    def dismiss_briefing(self) -> None:
+        self.briefing_open = False
 
     def _rebuild(self) -> None:
         if self.embedded and hasattr(self, "engine"):
@@ -206,7 +229,18 @@ class CombatController:
             and actor.team == PLAYER_TEAM
             and not self._ai_busy
             and not self.vfx.is_busy
+            and not self.briefing_open
         )
+
+    def help_action(self) -> Action | None:
+        actor = self.engine.current_actor
+        if actor is None or not actor.actions:
+            return None
+        idx = self.selected_action_index
+        if self.hover_action_index is not None and 0 <= self.hover_action_index < len(actor.actions):
+            idx = self.hover_action_index
+        idx = max(0, min(idx, len(actor.actions) - 1))
+        return actor.actions[idx]
 
     def selected_action(self) -> Action | None:
         actor = self.engine.current_actor
@@ -340,6 +374,8 @@ class CombatController:
 
     def update(self, dt: float = 1 / 60) -> None:
         self.vfx.update(dt)
+        if self.briefing_open:
+            return
         if self._skip_busy:
             if self.vfx.is_busy:
                 return
@@ -374,12 +410,88 @@ class CombatController:
             return
         self.selected_action_index = index
 
+    def _ready_attack_action(self, actor: Entity, preferred: Action | None) -> Action | None:
+        """Attack to use on LMB vs foe: selected weapon if valid, else first ready attack."""
+        candidates: list[Action] = []
+        if (
+            preferred is not None
+            and preferred.is_attack
+            and not _is_tactical_action(preferred)
+            and not _is_aoe_action(preferred)
+        ):
+            candidates.append(preferred)
+        for action in actor.actions:
+            if action in candidates:
+                continue
+            if (
+                action.is_attack
+                and not _is_tactical_action(action)
+                and not _is_aoe_action(action)
+            ):
+                candidates.append(action)
+        for action in candidates:
+            if actor.resources.can_spend(action.action_type) and actor.cooldown_ready(action):
+                return action
+        return None
+
     def try_click_cell(self, pos: Pos) -> None:
         if not self._is_player_turn():
             return
         actor = self.engine.current_actor
         assert actor is not None
         action = self.selected_action()
+
+        # Empty-cell / hotkey: tactical stays on the selected chip.
+        # Enemy click always prefers a real attack (Dash selected must not eat the click).
+        eid = self.grid.entity_at(pos)
+        if eid is not None:
+            target = next((e for e in self.entities if e.id == eid and e.is_alive), None)
+            if target is not None:
+                hostile = target.team != actor.team
+                if (
+                    action is not None
+                    and _is_heal_action(action)
+                    and (action.has_tag("second_wind") or action.range_cells == 0)
+                    and target.id == actor.id
+                ):
+                    try:
+                        self.engine.execute_action(actor, action, target=actor)
+                    except OutOfRangeError:
+                        self.log_lines.append("Лечение недоступно.")
+                    return
+                if hostile:
+                    attack = self._ready_attack_action(actor, action)
+                    if attack is None:
+                        self.log_lines.append("Нет доступной атаки (действие уже потрачено?).")
+                        return
+                    dist = chebyshev(actor.position, target.position)
+                    if dist > attack.range_cells:
+                        before = actor.position
+                        self.engine.approach_target(
+                            actor, target, desired_range=attack.range_cells
+                        )
+                        if actor.position != before:
+                            self.log_lines.append(
+                                f"{actor.name} сближается с {target.name}…"
+                            )
+                        dist = chebyshev(actor.position, target.position)
+                        if dist > attack.range_cells:
+                            self.log_lines.append(
+                                f"Далеко для «{attack.name}» "
+                                f"(нужно ≤{attack.range_cells} кл, сейчас {dist})."
+                            )
+                            return
+                    try:
+                        self.engine.execute_action(actor, attack, target)
+                    except OutOfRangeError:
+                        self.log_lines.append(f"«{attack.name}» вне досягаемости.")
+                    return
+                if action is not None and _is_heal_action(action) and not hostile:
+                    try:
+                        self.engine.execute_action(actor, action, target)
+                    except OutOfRangeError:
+                        self.log_lines.append("Цель вне досягаемости лечения.")
+                    return
 
         if action is not None and _is_tactical_action(action):
             self._try_tactical(action)
@@ -389,42 +501,15 @@ class CombatController:
             try:
                 self.engine.execute_action(actor, action, target_pos=pos)
             except OutOfRangeError:
-                pass
+                self.log_lines.append("Слишком далеко для зоны.")
             return
-
-        eid = self.grid.entity_at(pos)
-        if eid is not None:
-            target = next((e for e in self.entities if e.id == eid and e.is_alive), None)
-            if target is not None and action is not None:
-                if _is_heal_action(action) and (
-                    action.has_tag("second_wind") or action.range_cells == 0
-                ):
-                    if target.id == actor.id:
-                        try:
-                            self.engine.execute_action(actor, action, target=actor)
-                        except OutOfRangeError:
-                            pass
-                    return
-                hostile = target.team != actor.team
-                if action.is_attack and hostile:
-                    try:
-                        self.engine.execute_action(actor, action, target)
-                    except OutOfRangeError:
-                        pass
-                    return
-                if _is_heal_action(action) and not hostile:
-                    try:
-                        self.engine.execute_action(actor, action, target)
-                    except OutOfRangeError:
-                        pass
-                    return
 
         reachable = reachable_cells(self.grid, actor)
         if pos in reachable:
             try:
                 self.engine.move_entity(actor, pos)
-            except MovementError:
-                pass
+            except MovementError as err:
+                self.log_lines.append(str(err) or "Нельзя туда пройти.")
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Return False to quit the app."""
@@ -434,6 +519,11 @@ class CombatController:
             return self._on_key(event.key)
         if event.type == pygame.MOUSEMOTION:
             self.mouse_pos = event.pos
+            self.hover_action_index = None
+            for i, rect in enumerate(self.action_rects):
+                if rect.collidepoint(*event.pos):
+                    self.hover_action_index = i
+                    break
             bar_hit = self.renderer.initiative_bar.hit_test(*event.pos)
             self.hover_entity_id = bar_hit
             if bar_hit is None:
@@ -444,14 +534,23 @@ class CombatController:
                 self.hover = ent.position if ent is not None and ent.is_alive else None
             return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.briefing_open:
+                self.dismiss_briefing()
+                return True
             self._on_click(event.pos)
             return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            if self.briefing_open:
+                return True
             self._on_right_click(event.pos)
             return True
         return True
 
     def _on_key(self, key: int) -> bool:
+        if self.briefing_open:
+            if key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE):
+                self.dismiss_briefing()
+            return True
         if key == pygame.K_ESCAPE:
             if self.inspector.open:
                 self.inspector.clear()
@@ -460,6 +559,8 @@ class CombatController:
                 if self.engine.is_finished:
                     self.vfx.clear()
                     self.request_return = True
+                else:
+                    self._try_flee()
                 return True
             return False
         if key == pygame.K_v:
@@ -505,6 +606,21 @@ class CombatController:
             return True
         return True
 
+    def _try_flee(self, *, confirm: bool = False) -> None:
+        """Leave an embedded story fight as a loss (no clear_flag). Esc asks once."""
+        if not self.embedded or self.engine.is_finished:
+            return
+        if not confirm and not self._flee_armed:
+            self._flee_armed = True
+            self.log_lines.append("Ещё раз Esc (или «Бежать») — отступить из боя.")
+            return
+        self.fled = True
+        self._flee_armed = False
+        self.log_lines.append("Вы отступаете из боя!")
+        self.engine._finish(ENEMY_TEAM)  # noqa: SLF001 — intentional abort
+        self.vfx.clear()
+        self.request_return = True
+
     def _try_tactical_tag(self, tag: str) -> None:
         if not self._is_player_turn():
             return
@@ -538,6 +654,9 @@ class CombatController:
             return
         if self.end_turn_rect.collidepoint(mx, my):
             self.end_player_turn()
+            return
+        if self.flee_rect.width > 0 and self.flee_rect.collidepoint(mx, my):
+            self._try_flee(confirm=True)
             return
         for i, rect in enumerate(self.action_rects):
             if rect.collidepoint(mx, my):
@@ -614,6 +733,7 @@ class CombatController:
             end_turn_rect=self.end_turn_rect,
             action_rects=self.action_rects,
             new_party_rect=self.new_party_rect,
+            flee_rect=self.flee_rect,
             vfx=self.vfx,
             aoe_preview=self.aoe_preview_cells(),
             hover_entity_id=self.hover_entity_id,
@@ -621,8 +741,13 @@ class CombatController:
             hit_estimate=self._hit_estimate(),
             cursor_pos=self.mouse_pos,
             audio_muted=not self.audio.enabled,
+            show_flee=self.embedded,
+            help_action=self.help_action(),
+            briefing_title=self.briefing_title if self.briefing_open else "",
+            briefing_lines=self.briefing_lines if self.briefing_open else None,
         )
-        self.inspector.draw(surface)
+        if not self.briefing_open:
+            self.inspector.draw(surface)
 
 
 def run_game(*, rng_seed: int = 42, tick: Callable[[], None] | None = None) -> None:

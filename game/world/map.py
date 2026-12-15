@@ -98,8 +98,9 @@ class TileMap:
         self.npcs = npcs or []
         self._building_block = self._build_block_mask()
         self._baked: pygame.Surface | None = None
-        self._pixel_w = self.width * config.TILE_SIZE
-        self._pixel_h = self.height * config.TILE_SIZE
+        self.tile_size = config.TILE_SIZE
+        self._pixel_w = self.width * self.tile_size
+        self._pixel_h = self.height * self.tile_size
 
     def _build_block_mask(self) -> set[tuple[int, int]]:
         blocked: set[tuple[int, int]] = set()

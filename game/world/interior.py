@@ -49,6 +49,7 @@ class InteriorMap:
     spawn: tuple[int, int]
     objects: list[InteriorObject] = field(default_factory=list)
     building_id: str = ""
+    tile_size: int = config.TILE_SIZE
     _baked: pygame.Surface | None = field(default=None, repr=False)
 
     def blocks(self, tx: int, ty: int) -> bool:
@@ -77,10 +78,14 @@ class InteriorMap:
                 best_d = d
         return best
 
+    def pixel_size(self) -> tuple[int, int]:
+        return self.width * self.tile_size, self.height * self.tile_size
+
     def spawn_pixels(self) -> tuple[float, float]:
+        ts = self.tile_size
         return (
-            self.spawn[0] * config.TILE_SIZE + config.TILE_SIZE / 2,
-            self.spawn[1] * config.TILE_SIZE + config.TILE_SIZE / 2,
+            self.spawn[0] * ts + ts / 2,
+            self.spawn[1] * ts + ts / 2,
         )
 
     def ensure_baked(self) -> pygame.Surface:
@@ -88,23 +93,39 @@ class InteriorMap:
             self._baked = bake_interior(self).convert()
         return self._baked
 
-    def draw(self, surface: pygame.Surface, camera_x: float, camera_y: float) -> None:
+    def draw(
+        self,
+        surface: pygame.Surface,
+        camera_x: float,
+        camera_y: float,
+        *,
+        focus_tile: tuple[int, int] | None = None,
+    ) -> None:
         from game.gfx.interiors import draw_interior_object
 
         baked = self.ensure_baked()
-        src = pygame.Rect(int(camera_x), int(camera_y), surface.get_width(), surface.get_height())
-        src = src.clip(baked.get_rect())
-        if src.width > 0 and src.height > 0:
-            surface.blit(baked, (src.x - int(camera_x), src.y - int(camera_y)), src)
+        # Negative camera centers maps smaller than the window.
+        ox, oy = -int(camera_x), -int(camera_y)
+        surface.blit(baked, (ox, oy))
 
         # Live pickups: not baked, so removing from self.objects hides them at once.
-        font = get_font("consolas", 11)
-        ts = config.TILE_SIZE
+        # Nearby object nameplates only (avoids stacked labels across the room).
+        font = get_font("consolas", max(11, self.tile_size // 4))
+        ts = self.tile_size
+        fx, fy = focus_tile if focus_tile is not None else (-999, -999)
         for obj in self.objects:
             if obj.kind != "item":
                 continue
+            near = abs(obj.x - fx) + abs(obj.y - fy) <= 2
             draw_interior_object(
-                surface, obj, self.style, ts, font, camera_x=camera_x, camera_y=camera_y
+                surface,
+                obj,
+                self.style,
+                ts,
+                font,
+                camera_x=camera_x,
+                camera_y=camera_y,
+                show_label=near,
             )
 
 
@@ -476,6 +497,7 @@ def get_interior(interior_id: str) -> InteriorMap:
         raise KeyError(f"Unknown interior: {interior_id}")
     # Return a shallow copy-ish fresh bake state: use cached definition but allow per-visit bake
     base = interiors[interior_id]
+    tile_size = config.fit_interior_tile_size(base.width, base.height)
     return InteriorMap(
         id=base.id,
         name=base.name,
@@ -486,6 +508,7 @@ def get_interior(interior_id: str) -> InteriorMap:
         spawn=base.spawn,
         objects=list(base.objects),
         building_id=base.building_id,
+        tile_size=tile_size,
     )
 
 
