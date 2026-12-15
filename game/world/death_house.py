@@ -201,11 +201,11 @@ def death_house_interiors() -> dict[str, InteriorMap]:
                 ),
                 _obj(
                     id="cult_mask",
-                    kind="prop",
+                    kind="item",
                     name="Маска культа",
                     x=11,
                     y=2,
-                    blocks=True,
+                    item_id="cult_mask",
                     examine=(
                         "Маска среди хлама. На изнанке — тот же знак, что у очага внизу. "
                         "Культ собирался не здесь: спуск в подвал, к ритуальному кругу."

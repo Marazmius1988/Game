@@ -47,14 +47,15 @@ def test_interiors_have_unique_styles_and_exits():
 
 def test_story_items_present():
     mary = get_interior("mad_mary")
-    assert any(o.item_id == "blinsky_doll" for o in mary.objects)
+    # Doll is a prop (Mary grants unique via dialogue — not free floor loot)
+    assert any(o.id == "blinsky_doll" and o.kind == "prop" for o in mary.objects)
     mansion = get_interior("burgomaster")
     assert any(o.item_id == "kolyan_coffin" for o in mansion.objects)
-    assert any(o.item_id == "morninglord_symbol" for o in mansion.objects)
+    assert any(o.id == "symbol_1" and o.kind == "prop" for o in mansion.objects)
     church = get_interior("church")
-    assert any(o.item_id == "church_hatch_lock" for o in church.objects)
+    assert any(o.id == "hatch" and o.kind == "prop" for o in church.objects)
     shop = get_interior("bildrath")
-    assert any(o.item_id == "shop_rope" for o in shop.objects)
+    assert any(o.id == "shop_rope" and o.kind == "prop" for o in shop.objects)
     tavern = get_interior("blood_of_vine")
     assert any(o.id == "ismark" for o in tavern.objects)
 

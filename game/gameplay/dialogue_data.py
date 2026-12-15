@@ -24,7 +24,25 @@ DIALOGUES: dict[str, dict] = {
                 "choices": [
                     {"text": "Расскажи подробнее.", "next": "explain"},
                     {"text": "Мы поможем.", "next": "accept", "hide_if_quest_active": "escort_ireena", "hide_if_quest_done": "escort_ireena"},
-                    {"text": "Как продвигается дело?", "next": "status", "require_quest_active": "escort_ireena"},
+                    {
+                        "text": "Как продвигается дело?",
+                        "next": "status",
+                        "require_quest_active": "escort_ireena",
+                        "hide_if_flag": "ireena_met",
+                    },
+                    {
+                        "text": "Как продвигается дело?",
+                        "next": "status_burial",
+                        "require_quest_active": "escort_ireena",
+                        "require_flag": "ireena_met",
+                        "hide_if_flag": "kolyan_buried",
+                    },
+                    {
+                        "text": "Как продвигается дело?",
+                        "next": "status_ready",
+                        "require_quest_active": "escort_ireena",
+                        "require_flag": "kolyan_buried",
+                    },
                     {"text": "Мы похоронили Коляна.", "next": "after_burial", "require_flag": "kolyan_buried", "hide_if_remembered": "ismark_reward"},
                     {
                         "text": "Присоединяйся к отряду.",
@@ -72,8 +90,22 @@ DIALOGUES: dict[str, dict] = {
                 "choices": [{"text": "Отправимся к особняку.", "next": "END"}],
             },
             "status": {
-                "text": "«Ирина всё ещё в особняке. Похороны отца — ключ. Потом — дорога на Валлаки.»",
-                "choices": [{"text": "Понятно.", "next": "END"}],
+                "text": "«Ирина в особняке бургомистра. Скажите, что вы от меня. Без похорон отца она никуда не пойдёт.»",
+                "choices": [{"text": "К особняку.", "next": "END"}],
+            },
+            "status_burial": {
+                "text": (
+                    "«Вы видели Ирину — хорошо. Теперь гроб к Донавичу в церковь "
+                    "или прямо на кладбище, к участку для Коляна. Пока отец не в земле — она не уйдёт.»"
+                ),
+                "choices": [{"text": "Сделаем.", "next": "END"}],
+            },
+            "status_ready": {
+                "text": (
+                    "«Колян похоронен. Ирина может идти. Дорога на Валлаки ещё закрыта туманом — "
+                    "когда путь откроется, я пойду с вами. Пока держитесь вместе.»"
+                ),
+                "choices": [{"text": "Ждём пути.", "next": "END"}],
             },
             "after_burial": {
                 "text": (
@@ -589,12 +621,19 @@ DIALOGUES: dict[str, dict] = {
                 ],
             },
             "push_rose": {
-                "text": "«Поговорите с Розой. Она старше. Я… я просто не хочу снова слышать плач.»",
-                "actions": [{"op": "remember", "topic": "thorn_push"}],
-                "choices": [{"text": "Хорошо.", "next": "END"}],
+                "text": (
+                    "Торн кивает на особняк. «Дверь откроется. Найдите… то, что дом прячет. "
+                    "Роза подождёт у тропы.»"
+                ),
+                "actions": [
+                    {"op": "start_quest", "quest": "death_house", "stage": 1},
+                    {"op": "set_flag", "flag": "death_house_invited"},
+                    {"op": "remember", "topic": "thorn_accepted"},
+                ],
+                "choices": [{"text": "Идём к дому.", "next": "END"}],
             },
             "after": {
-                "text": "Торн почти невидим. «Роза ждёт. Скажите ей, что вы готовы уйти.»",
+                "text": "Торн почти невидим. «Роза ждёт. Скажите ей правду — и туман отпустит.»",
                 "choices": [{"text": "К Розе.", "next": "END"}],
             },
         },
@@ -620,8 +659,8 @@ DIALOGUES: dict[str, dict] = {
             },
             "hint": {
                 "text": (
-                    "«На чердаке — то, что осталось от детей. В кабинете — их слова на бумаге. "
-                    "Внизу — то, чему они поклонялись.»"
+                    "«На чердаке — то, что осталось от детей. На столе второго этажа — их слова в дневнике. "
+                    "Внизу, в подвале — то, чему они поклонялись.»"
                 ),
                 "choices": [{"text": "Понятно.", "next": "END"}],
             },
