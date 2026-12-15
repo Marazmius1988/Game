@@ -57,6 +57,52 @@
     "tags": ["second_wind"],
     "description": "Воин: 1d10 + уровень HP; 1 раз за бой"
   },
+  "dash": {
+    "name": "Рывок",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "0",
+    "damage_type": "none",
+    "range_cells": 0,
+    "is_attack": false,
+    "tags": ["dash"],
+    "description": "Прибавить speed_cells к запасу движения"
+  },
+  "disengage": {
+    "name": "Отход",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "0",
+    "damage_type": "none",
+    "range_cells": 0,
+    "is_attack": false,
+    "tags": ["disengage"],
+    "description": "Выход из зоны досягаемости без атаки по возможности"
+  },
+  "dodge": {
+    "name": "Уклонение",
+    "action_type": "action",
+    "ability": "dex",
+    "damage_formula": "0",
+    "damage_type": "none",
+    "range_cells": 0,
+    "is_attack": false,
+    "apply_condition": "dodging",
+    "condition_duration_turns": -1,
+    "tags": ["dodge"],
+    "description": "Атаки по вам совершаются с помехой до вашего следующего хода"
+  },
+  "cunning_disengage": {
+    "name": "Отход",
+    "action_type": "bonus_action",
+    "ability": "dex",
+    "damage_formula": "0",
+    "damage_type": "none",
+    "range_cells": 0,
+    "is_attack": false,
+    "tags": ["disengage"],
+    "description": "Плут: отход бонусным действием (Cunning Action)"
+  },
   "fire_bolt": {
     "name": "Огненный снаряд",
     "action_type": "action",
@@ -260,6 +306,16 @@
     "is_attack": true,
     "description": "Бонусный удар, сбивающий с ног"
   },
+  "doru_claw": {
+    "name": "Когти жажды",
+    "action_type": "action",
+    "ability": "str",
+    "damage_formula": "1d6+3",
+    "damage_type": "slashing",
+    "range_cells": 1,
+    "is_attack": true,
+    "description": "Удар вампирского отродья"
+  },
   "zombie_slam": {
     "name": "Удар зомби",
     "action_type": "action",
@@ -284,11 +340,11 @@
     "name": "Удар доспеха",
     "action_type": "action",
     "ability": "str",
-    "damage_formula": "1d8+2",
+    "damage_formula": "1d6+2",
     "damage_type": "bludgeoning",
     "range_cells": 1,
     "is_attack": true,
-    "description": "Пустой доспех бьёт тяжёлым кулаком"
+    "description": "Пустой доспех бьёт тяжёлым кулаком (ребаланс house_wrath)"
   },
   "broom_whack": {
     "name": "Удар метлой",
@@ -304,13 +360,13 @@
     "name": "Прикосновение тени",
     "action_type": "action",
     "ability": "dex",
-    "damage_formula": "2d6+1",
+    "damage_formula": "1d8+2",
     "damage_type": "necrotic",
     "range_cells": 1,
     "is_attack": true,
     "apply_condition": "poisoned",
     "condition_duration_turns": 1,
-    "description": "Холод нежити вытягивает силы"
+    "description": "Холод нежити вытягивает силы (ребаланс под ИИ + партию 1–3)"
   },
   "arcane_bolt": {
     "name": "Чародейский снаряд",

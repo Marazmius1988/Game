@@ -6,7 +6,7 @@ import pygame
 
 from game.characters.stats import CharacterSheet
 from game.gameplay.inventory import Inventory
-from game.gameplay.journal_panel import JournalPanel
+from game.gameplay.journal_panel import TAB_INVENTORY, JournalPanel
 from game.gameplay.party import PartyState
 from game.world.interior import all_interiors, get_interior
 
@@ -20,6 +20,7 @@ def test_examine_and_equip_weapon():
     party = PartyState(inventory=Inventory(stacks={"shortsword": 1, "durst_journal": 1}))
     sheet = CharacterSheet(name="Hero", race_id="human", class_id="fighter", equipped_weapon_id="")
     panel = JournalPanel()
+    panel.tab = TAB_INVENTORY
     keep, msg = panel.handle_key(pygame.K_RETURN, party, sheet)
     assert keep
     assert "меч" in msg.lower() or "Short" in msg or "Короткий" in msg or msg

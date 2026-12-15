@@ -120,6 +120,42 @@ ENCOUNTERS: dict[str, EncounterSpec] = {
         title="Драка с Парривимплом",
         intro="Парривимпл рычит и поднимает кулаки.",
     ),
+    "doru_combat": EncounterSpec(
+        id="doru_combat",
+        map_id="ruins",
+        monster_ids=("doru",),
+        clear_flag="doru_defeated",
+        title="Дору",
+        ambush=False,
+        intro="Дору срывается с цепи жажды — клыки и слёзы в одном дыхании.",
+    ),
+    "stray_wolves": EncounterSpec(
+        id="stray_wolves",
+        map_id="open_yard",
+        monster_ids=("wolf", "wolf"),
+        clear_flag="cleared_stray_wolves",
+        title="Голодные волки",
+        ambush=True,
+        intro="Волки выходят из тумана клином.",
+    ),
+    "fog_zombies": EncounterSpec(
+        id="fog_zombies",
+        map_id="ruins",
+        monster_ids=("fog_zombie", "fog_zombie"),
+        clear_flag="cleared_fog_zombies",
+        title="Бродяги в тумане",
+        ambush=True,
+        intro="Мёртвые шаги настигают вас в белёсой пелене.",
+    ),
+    "night_patrol": EncounterSpec(
+        id="night_patrol",
+        map_id="open_yard",
+        monster_ids=("barovian_scout", "barovian_scout"),
+        clear_flag="cleared_night_patrol",
+        title="Ночной патруль",
+        ambush=True,
+        intro="Патруль Баровии принимает вас за чудовище тумана.",
+    ),
 }
 
 # Interior id → auto-ambush encounter when entering (if not cleared).

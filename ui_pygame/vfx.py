@@ -309,6 +309,33 @@ class VFXManager:
             self.visual_pos[eid] = points[0]
             return
 
+        if et == "OpportunityAttackTriggered":
+            attacker = by_id.get(str(p.get("attacker_id", "")))
+            target = by_id.get(str(p.get("target_id", "")))
+            if target is None:
+                return
+            tx, ty = self.get_visual(target.id, target.position)
+            if attacker is not None:
+                ax, ay = self.get_visual(attacker.id, attacker.position)
+                self.flashes.append(MeleeFlash(x=tx, y=ty))
+                # Brief lunge cue from attacker toward target
+                mid_x = (ax + tx) / 2
+                mid_y = (ay + ty) / 2
+                self.flashes.append(MeleeFlash(x=mid_x, y=mid_y))
+            else:
+                self.flashes.append(MeleeFlash(x=tx, y=ty))
+            self.floats.append(
+                FloatingText(
+                    x=tx,
+                    y=ty - 18,
+                    text="OA!",
+                    color=(255, 170, 70),
+                    large=True,
+                    vy=-55.0,
+                )
+            )
+            return
+
         if et == "AttackRolled":
             attacker = by_id.get(str(p.get("attacker_id", "")))
             target = by_id.get(str(p.get("target_id", "")))

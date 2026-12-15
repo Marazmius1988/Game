@@ -34,6 +34,10 @@ class PartyState:
     """Extra combatants beyond the lead hero on WorldScene / InteriorScene."""
     looted_objects: set[str] = field(default_factory=set)
     """Keys ``interior_id:object_id`` for floor pickups already taken."""
+    road_steps: int = 0
+    """Tiles walked outside safe zones since last encounter roll."""
+    encounter_cooldown: int = 0
+    """Tiles remaining before another roadside encounter can roll."""
 
     def remembered(self, npc_id: str, topic: str) -> bool:
         return topic in self.npc_memory.get(npc_id, set())
@@ -93,6 +97,42 @@ class PartyState:
                 self.set_flag(f"companion_{c.companion_id}", False)
                 return True, f"{name} покидает отряд."
         return False, "Такого спутника нет в отряде."
+
+    def use_healing_potion_on(
+        self,
+        target: "CharacterSheet",
+        *,
+        potion_id: str = "potion_healing",
+        rng=None,
+    ) -> tuple[bool, str]:
+        """
+        Spend one healing potion from the shared inventory on ``target``.
+
+        Restores ``2d4+2`` HP (same as combat potion). Returns (ok, message).
+        """
+        from game.core.dice import roll_expr
+        from game.gameplay.items_catalog import get_item
+
+        if target.hp >= target.max_hp:
+            return False, f"{target.name} уже в полном здравии."
+        if not self.inventory.has(potion_id):
+            try:
+                name = get_item(potion_id).name
+            except KeyError:
+                name = potion_id
+            return False, f"В инвентаре нет: {name}."
+        ok, msg = self.inventory.remove(potion_id, 1)
+        if not ok:
+            return False, msg
+        amount = int(roll_expr("2d4+2", rng))
+        before = int(target.hp)
+        target.hp = min(int(target.max_hp), before + amount)
+        healed = int(target.hp) - before
+        try:
+            pname = get_item(potion_id).name
+        except KeyError:
+            pname = "Зелье"
+        return True, f"{target.name}: +{healed} HP ({pname}). Сейчас {target.hp}/{target.max_hp}."
 
     def roster_lines(self, lead: "CharacterSheet | None" = None) -> list[str]:
         """Compact HP lines for HUD (lead optional + companions)."""

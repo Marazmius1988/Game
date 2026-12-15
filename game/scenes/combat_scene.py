@@ -80,6 +80,9 @@ class CombatScene(Scene):
         )
         if sync.won:
             self.party.set_flag(self.spec.clear_flag)
+            if self.spec.id == "doru_combat":
+                self.party.quests.complete("church_doru")
+                self.party.set_flag("doru_met")
             world._status_msg = f"Победа: {self.spec.title}"
             if sync.xp_gained or sync.gold_cp or sync.loot:
                 world._status_msg += f" · +{sync.xp_gained} XP"

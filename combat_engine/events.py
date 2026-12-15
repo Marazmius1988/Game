@@ -73,13 +73,15 @@ def attack_rolled(
     is_fumble: bool,
     mode: str,
     faces: list[int],
+    cover_bonus: int = 0,
 ) -> CombatEvent:
     outcome = "крит!" if is_crit else ("промах (1)" if is_fumble else ("попадание" if hit else "промах"))
+    cover_note = f" (укрытие +{cover_bonus} AC)" if cover_bonus else ""
     return CombatEvent(
         type="AttackRolled",
         message=(
             f"{attacker_name} → {target_name} [{action_name}]: "
-            f"d20={d20}{bonus:+d}={total} vs AC {ac} — {outcome}"
+            f"d20={d20}{bonus:+d}={total} vs AC {ac}{cover_note} — {outcome}"
         ),
         payload={
             "attacker_id": attacker_id,
@@ -96,6 +98,7 @@ def attack_rolled(
             "is_fumble": is_fumble,
             "mode": mode,
             "faces": faces,
+            "cover_bonus": cover_bonus,
         },
     )
 
@@ -394,6 +397,54 @@ def entity_moved(
             "to_pos": list(to_pos),
             "path": [list(p) for p in path],
             "movement_spent": movement_spent,
+        },
+    )
+
+
+def opportunity_attack_triggered(
+    *,
+    attacker_id: str,
+    attacker_name: str,
+    target_id: str,
+    target_name: str,
+    cell: tuple[int, int],
+) -> CombatEvent:
+    return CombatEvent(
+        type="OpportunityAttackTriggered",
+        message=(
+            f"Атака по возможности: {attacker_name} → {target_name} "
+            f"(выход из {cell})"
+        ),
+        payload={
+            "attacker_id": attacker_id,
+            "attacker_name": attacker_name,
+            "target_id": target_id,
+            "target_name": target_name,
+            "cell": list(cell),
+        },
+    )
+
+
+def tactical_action_used(
+    *,
+    actor_id: str,
+    actor_name: str,
+    action_name: str,
+    tag: str,
+    detail: str = "",
+) -> CombatEvent:
+    msg = f"{actor_name}: {action_name}"
+    if detail:
+        msg = f"{msg} — {detail}"
+    return CombatEvent(
+        type="TacticalActionUsed",
+        message=msg,
+        payload={
+            "actor_id": actor_id,
+            "actor_name": actor_name,
+            "action_name": action_name,
+            "tag": tag,
+            "detail": detail,
         },
     )
 

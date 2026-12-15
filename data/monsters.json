@@ -66,16 +66,17 @@
       "id": "animated_armor",
       "name": "Оживший доспех",
       "level": 1,
-      "hp": 18,
-      "ac": 16,
+      "hp": 16,
+      "ac": 15,
       "abilities": { "str": 14, "dex": 8, "con": 13, "int": 1, "wis": 3, "cha": 1 },
       "attack_bonus": 4,
-      "damage": "1d8+2",
+      "damage": "1d6+2",
       "xp": 100,
       "xp_reward": 100,
       "gold_reward": 0,
       "loot_table": [],
-      "tags": ["construct", "death_house"]
+      "tags": ["construct", "death_house"],
+      "notes": "Ребаланс: AC/HP/урон под умный ИИ и партию 1–3"
     },
     {
       "id": "animated_broom",
@@ -96,16 +97,48 @@
       "id": "shadow",
       "name": "Тень",
       "level": 1,
-      "hp": 16,
+      "hp": 14,
       "ac": 12,
       "abilities": { "str": 6, "dex": 14, "con": 13, "int": 6, "wis": 10, "cha": 8 },
       "attack_bonus": 4,
-      "damage": "2d6+1",
+      "damage": "1d8+2",
       "xp": 100,
       "xp_reward": 100,
       "gold_reward": 0,
       "loot_table": ["potion_healing"],
-      "tags": ["undead", "death_house"]
+      "tags": ["undead", "death_house"],
+      "notes": "Ребаланс: урон 1d8+2 вместо 2d6+1 (house_wrath / соло)"
+    },
+    {
+      "id": "doru",
+      "name": "Дору",
+      "level": 2,
+      "hp": 28,
+      "ac": 13,
+      "abilities": { "str": 14, "dex": 14, "con": 14, "int": 8, "wis": 10, "cha": 12 },
+      "attack_bonus": 5,
+      "damage": "1d6+3",
+      "xp": 200,
+      "xp_reward": 200,
+      "gold_reward": [20, 80],
+      "loot_table": ["potion_healing"],
+      "tags": ["undead", "vampire_spawn", "barovia", "church"],
+      "notes": "Сын Донавича; вампирское отродье в подвале церкви. Оригинальные формулировки."
+    },
+    {
+      "id": "fog_zombie",
+      "name": "Туманный бродяга",
+      "level": 1,
+      "hp": 18,
+      "ac": 8,
+      "abilities": { "str": 13, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
+      "attack_bonus": 3,
+      "damage": "1d6+1",
+      "xp": 50,
+      "xp_reward": 50,
+      "gold_reward": [5, 25],
+      "loot_table": [],
+      "tags": ["undead", "barovia_wilds", "road"]
     }
   ]
 }

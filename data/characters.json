@@ -287,6 +287,32 @@
       },
       "blurb": "Тень из подвала Дёрстов."
     },
+    "doru": {
+      "name": "Дору",
+      "race_id": "undead",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [160, 140, 150],
+        "hair": [30, 25, 35],
+        "outfit": [50, 40, 55],
+        "features": ["fangs", "hollow_eyes", "torn_robe"]
+      },
+      "blurb": "Сын священника, искажённый жаждой под церковью."
+    },
+    "fog_zombie": {
+      "name": "Туманный бродяга",
+      "race_id": "undead",
+      "class_id": "monster",
+      "role": "enemy",
+      "appearance": {
+        "skin": [100, 120, 95],
+        "hair": [45, 50, 40],
+        "outfit": [60, 55, 50],
+        "features": ["shambling", "rot", "mist"]
+      },
+      "blurb": "Нежить, заблудившаяся в придорожном тумане."
+    },
     "armor_hazard": { "alias": "animated_armor" },
     "broom_hazard": { "alias": "animated_broom" },
     "shadow_hazard": { "alias": "shadow" }

@@ -9,8 +9,11 @@ import pygame
 
 from combat_engine.engine import CombatEngine, MovementError, OutOfRangeError
 from combat_engine.grid import BattleGrid, Pos, chebyshev
+from combat_engine.hit_chance import HitEstimate, estimate_hit_chance
 from combat_engine.loader import ContentLibrary, PLAYER_TEAM, build_encounter
 from combat_engine.models import Action, DamageType, Entity
+from ui_pygame.audio import CombatAudio, get_audio
+from ui_pygame.inspector import UnitInspector
 from ui_pygame.renderer import CombatRenderer, WINDOW_H, WINDOW_W
 from ui_pygame.setup import SetupScreen
 from ui_pygame.vfx import VFXManager
@@ -54,11 +57,18 @@ def reachable_cells(grid: BattleGrid, actor: Entity) -> set[Pos]:
     return found
 
 
+def _is_tactical_action(action: Action | None) -> bool:
+    return action is not None and (
+        action.has_tag("dash") or action.has_tag("disengage") or action.has_tag("dodge")
+    )
+
+
 def _is_heal_action(action: Action | None) -> bool:
     return (
         action is not None
         and not action.is_attack
         and action.damage_type is DamageType.NONE
+        and not _is_tactical_action(action)
     )
 
 
@@ -88,6 +98,8 @@ class CombatController:
         }
         self.renderer = CombatRenderer()
         self.vfx = VFXManager()
+        self.audio: CombatAudio = get_audio()
+        self.inspector = UnitInspector()
         self.engine: CombatEngine
         self.grid: BattleGrid
         self.entities: list[Entity]
@@ -136,6 +148,7 @@ class CombatController:
         self.request_return = False
         self.vfx.clear()
         self.vfx.sync_entities(self.entities)
+        self.inspector.clear()
         self.engine.event_bus.subscribe(self._on_event)
         if start and not self.engine._started:  # noqa: SLF001 — lifecycle gate
             self.engine.start()
@@ -157,6 +170,30 @@ class CombatController:
     def _on_event(self, event) -> None:
         self.log_lines.append(event.message)
         self.vfx.handle_event(event, entities=self.entities)
+        payload = dict(event.payload or {})
+        if event.type == "AttackRolled":
+            # Prefer ranged SFX when the attacker's matching action is ranged
+            attacker = next(
+                (e for e in self.entities if e.id == payload.get("attacker_id")),
+                None,
+            )
+            action_name = str(payload.get("action_name", ""))
+            ranged = False
+            if attacker is not None:
+                for action in attacker.actions:
+                    if action.name == action_name and action.range_cells > 1:
+                        ranged = True
+                        break
+            if payload.get("is_crit") and payload.get("hit"):
+                self.audio.play("crit_hit")
+            elif not payload.get("hit"):
+                self.audio.play("miss")
+            elif ranged:
+                self.audio.play("ranged_shot")
+            else:
+                self.audio.play("melee_hit")
+        else:
+            self.audio.handle_combat_event(event.type, payload)
 
     def restart(self) -> None:
         self._rebuild()
@@ -275,6 +312,7 @@ class CombatController:
         self._ai_busy = True
         self._ai_phase = "act"
         self._ai_due_ms = pygame.time.get_ticks() + AI_DELAY_MS
+        self.inspector.clear()
 
     def _ai_act(self) -> None:
         if self.engine.is_finished:
@@ -286,7 +324,9 @@ class CombatController:
             self._ai_busy = False
             self._ai_phase = None
             return
+        self.inspector.clear()
         if actor.can_act():
+            # combat_engine.ai.take_turn via auto_act (VFX plays queued events)
             self.engine.auto_act(actor)
         self._ai_phase = "end"
         self._ai_due_ms = pygame.time.get_ticks() + AI_END_DELAY_MS
@@ -340,6 +380,10 @@ class CombatController:
         actor = self.engine.current_actor
         assert actor is not None
         action = self.selected_action()
+
+        if action is not None and _is_tactical_action(action):
+            self._try_tactical(action)
+            return
 
         if action is not None and _is_aoe_action(action):
             try:
@@ -402,16 +446,26 @@ class CombatController:
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self._on_click(event.pos)
             return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            self._on_right_click(event.pos)
+            return True
         return True
 
     def _on_key(self, key: int) -> bool:
         if key == pygame.K_ESCAPE:
+            if self.inspector.open:
+                self.inspector.clear()
+                return True
             if self.embedded:
                 if self.engine.is_finished:
                     self.vfx.clear()
                     self.request_return = True
                 return True
             return False
+        if key == pygame.K_v:
+            enabled = self.audio.toggle_mute()
+            self.log_lines.append("Звук: вкл." if enabled else "Звук: выкл.")
+            return True
         if key == pygame.K_m and self.engine.is_finished:
             self.vfx.clear()
             if self.embedded:
@@ -437,10 +491,40 @@ class CombatController:
         if key == pygame.K_SPACE:
             self.end_player_turn()
             return True
+        if key == pygame.K_q:
+            self._try_tactical_tag("dash")
+            return True
+        if key == pygame.K_e:
+            self._try_tactical_tag("disengage")
+            return True
+        if key == pygame.K_x:
+            self._try_tactical_tag("dodge")
+            return True
         if pygame.K_1 <= key <= pygame.K_9:
             self.select_action(key - pygame.K_1)
             return True
         return True
+
+    def _try_tactical_tag(self, tag: str) -> None:
+        if not self._is_player_turn():
+            return
+        actor = self.engine.current_actor
+        if actor is None:
+            return
+        action = next((a for a in actor.actions if a.has_tag(tag)), None)
+        if action is None:
+            return
+        self._try_tactical(action)
+
+    def _try_tactical(self, action: Action) -> None:
+        if not self._is_player_turn():
+            return
+        actor = self.engine.current_actor
+        if actor is None or not _is_tactical_action(action):
+            return
+        if not actor.resources.can_spend(action.action_type) or not actor.cooldown_ready(action):
+            return
+        self.engine.execute_action(actor, action)
 
     def _on_click(self, mouse_pos: tuple[int, int]) -> None:
         mx, my = mouse_pos
@@ -457,11 +541,57 @@ class CombatController:
             return
         for i, rect in enumerate(self.action_rects):
             if rect.collidepoint(mx, my):
-                self.select_action(i)
+                actor = self.engine.current_actor
+                if (
+                    actor is not None
+                    and 0 <= i < len(actor.actions)
+                    and _is_tactical_action(actor.actions[i])
+                ):
+                    self._try_tactical(actor.actions[i])
+                else:
+                    self.select_action(i)
                 return
         cell = self.renderer.pos_at_pixel(mx, my, self.grid)
-        if cell is not None:
-            self.try_click_cell(cell)
+        if cell is None:
+            self.inspector.clear()
+            return
+        # Empty cell LMB closes inspector
+        eid = self.grid.entity_at(cell)
+        if eid is None:
+            self.inspector.clear()
+        self.try_click_cell(cell)
+
+    def _on_right_click(self, mouse_pos: tuple[int, int]) -> None:
+        cell = self.renderer.pos_at_pixel(*mouse_pos, self.grid)
+        if cell is None:
+            self.inspector.clear()
+            return
+        eid = self.grid.entity_at(cell)
+        if eid is None:
+            self.inspector.clear()
+            return
+        ent = next((e for e in self.entities if e.id == eid and e.is_alive), None)
+        self.inspector.toggle(ent)
+
+    def _hit_estimate(self) -> HitEstimate | None:
+        if not self._is_player_turn():
+            return None
+        actor = self.engine.current_actor
+        action = self.selected_action()
+        if actor is None or action is None:
+            return None
+        if _is_tactical_action(action):
+            return estimate_hit_chance(actor, action, None, grid=self.grid)
+        if _is_aoe_action(action):
+            # Preview vs hovered enemy if any, else DC-only
+            aim = self.aim_enemy()
+            return estimate_hit_chance(actor, action, aim, grid=self.grid)
+        if _is_heal_action(action):
+            return estimate_hit_chance(actor, action, actor, grid=self.grid)
+        target = self.aim_target()
+        if target is None:
+            return None
+        return estimate_hit_chance(actor, action, target, grid=self.grid)
 
     def draw(self, surface: pygame.Surface) -> None:
         actor = self.engine.current_actor
@@ -488,7 +618,11 @@ class CombatController:
             aoe_preview=self.aoe_preview_cells(),
             hover_entity_id=self.hover_entity_id,
             mouse_pos=self.mouse_pos if self.hover_entity_id else None,
+            hit_estimate=self._hit_estimate(),
+            cursor_pos=self.mouse_pos,
+            audio_muted=not self.audio.enabled,
         )
+        self.inspector.draw(surface)
 
 
 def run_game(*, rng_seed: int = 42, tick: Callable[[], None] | None = None) -> None:

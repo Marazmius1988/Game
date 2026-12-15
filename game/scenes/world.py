@@ -52,6 +52,7 @@ class WorldScene(Scene):
         self._status_timer = 0.0
         self._show_journal = False
         self._journal = JournalPanel()
+        self._last_tile: tuple[int, int] | None = None
         self._update_camera()
         self._refresh_gm()
 
@@ -237,7 +238,33 @@ class WorldScene(Scene):
             self._status_timer = max(0.0, self._status_timer - dt)
             if self._status_timer <= 0:
                 self._status_msg = ""
-        return None
+        return self._tick_road_encounters()
+
+    def _tick_road_encounters(self) -> Optional[Scene]:
+        """Random roadside fights on village outskirts (not near buildings)."""
+        if self.campaign.location_id != "village_barovia":
+            return None
+        tile = self._tile()
+        if self._last_tile is None:
+            self._last_tile = tile
+            return None
+        if tile == self._last_tile:
+            return None
+        self._last_tile = tile
+        from game.gameplay.road_encounters import in_safe_zone, tick_road_steps
+        from game.scenes.encounter_event import EncounterEventScene
+
+        safe = in_safe_zone(self.map, tile[0], tile[1])
+        # Deterministic-ish seed from party xp + tile for mild reproducibility
+        import random
+
+        rng = random.Random(
+            (self.party.xp * 1009 + tile[0] * 17 + tile[1] * 31 + self.party.road_steps) & 0xFFFFFFFF
+        )
+        hit = tick_road_steps(self.party, safe=safe, rng=rng)
+        if hit is None:
+            return None
+        return EncounterEventScene(self, hit, rng=rng)
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill((18, 16, 20))
