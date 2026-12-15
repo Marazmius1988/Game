@@ -9,6 +9,7 @@ import pygame
 from game import config
 from game.characters.builder import build_from_defs
 from game.characters.catalog import ClassDef, RaceDef, load_classes, load_races
+from game.gfx.race_models import get_race_model
 from game.scenes.base import Scene
 from game.scenes.world import WorldScene
 
@@ -118,6 +119,26 @@ class CharacterCreateScene(Scene):
 
         surface.blit(body.render(detail, True, config.COLOR_TEXT), (64, 310))
         surface.blit(small.render(bonus_text, True, (150, 170, 150)), (64, 350))
+
+        # Side-view model preview (map is top-down; avatar is profile)
+        model = get_race_model(self.selected_race.id, scale=5)
+        preview_frame = model.frame(facing_right=True, moving=False, phase=0.0)
+        panel = pygame.Rect(surface.get_width() - 280, 120, 220, 280)
+        pygame.draw.rect(surface, (22, 22, 28), panel, border_radius=8)
+        pygame.draw.rect(surface, config.COLOR_ACCENT, panel, 1, border_radius=8)
+        surface.blit(
+            small.render("Вид сбоку", True, config.COLOR_MUTED),
+            (panel.x + 16, panel.y + 12),
+        )
+        surface.blit(
+            preview_frame,
+            preview_frame.get_rect(center=(panel.centerx, panel.centery + 10)),
+        )
+        name_surf = small.render(self.selected_race.name, True, config.COLOR_TEXT)
+        surface.blit(
+            name_surf,
+            name_surf.get_rect(centerx=panel.centerx, bottom=panel.bottom - 16),
+        )
 
         if self.step == 1:
             preview = build_from_defs(self.selected_race, self.selected_class)

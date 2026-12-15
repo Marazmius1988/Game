@@ -1,4 +1,4 @@
-"""Player avatar on the overworld."""
+"""Player avatar on the overworld (side-view race model on a top-down map)."""
 
 from __future__ import annotations
 
@@ -7,14 +7,21 @@ import pygame
 from game import config
 from game.characters.stats import CharacterSheet
 from game.entities.entity import Entity
+from game.gfx.race_models import RaceModel, get_race_model
 from game.world.map import TileMap
 
 
 class Player(Entity):
     def __init__(self, x: float, y: float, sheet: CharacterSheet | None = None) -> None:
         self.sheet = sheet or CharacterSheet(name="Hero")
-        super().__init__(x, y, color=self.sheet.color)
+        self.model: RaceModel = get_race_model(self.sheet.race_id or "human", scale=3)
+        # Collision footprint smaller than visual; gnome is shorter visually
+        footprint = 18 if self.sheet.race_id == "gnome" else 22
+        super().__init__(x, y, w=footprint, h=footprint, color=self.sheet.color)
         self.speed = config.PLAYER_SPEED
+        self.facing_right = True
+        self.moving = False
+        self.anim_phase = 0.0
 
     def update(self, dt: float, keys: pygame.key.ScancodeWrapper, tilemap: TileMap | None = None) -> None:
         dx = dy = 0.0
@@ -26,22 +33,45 @@ class Player(Entity):
             dy -= 1
         if keys[pygame.K_s] or keys[pygame.K_DOWN]:
             dy += 1
-        if not (dx or dy):
-            return
-        length = (dx * dx + dy * dy) ** 0.5
-        nx = self.x + (dx / length) * self.speed * dt
-        ny = self.y + (dy / length) * self.speed * dt
-        if tilemap is None:
-            self.x, self.y = nx, ny
-            return
-        # Axis-separated collision against solid tiles / fog edge
-        if not self._blocked(tilemap, nx, self.y):
-            self.x = nx
-        if not self._blocked(tilemap, self.x, ny):
-            self.y = ny
+
+        self.moving = bool(dx or dy)
+        if dx < 0:
+            self.facing_right = False
+        elif dx > 0:
+            self.facing_right = True
+
+        if self.moving:
+            self.anim_phase = (self.anim_phase + dt * 6.0) % 1.0
+            length = (dx * dx + dy * dy) ** 0.5
+            nx = self.x + (dx / length) * self.speed * dt
+            ny = self.y + (dy / length) * self.speed * dt
+            if tilemap is None:
+                self.x, self.y = nx, ny
+            else:
+                if not self._blocked(tilemap, nx, self.y):
+                    self.x = nx
+                if not self._blocked(tilemap, self.x, ny):
+                    self.y = ny
+        else:
+            self.anim_phase = 0.0
+
+    def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
+        frame = self.model.frame(
+            facing_right=self.facing_right,
+            moving=self.moving,
+            phase=self.anim_phase,
+        )
+        # Anchor at feet / center-bottom of entity
+        dest = frame.get_rect(
+            midbottom=(int(self.x - camera_x), int(self.y - camera_y + self.h / 2))
+        )
+        # Soft ground shadow
+        shadow = pygame.Surface((frame.get_width(), 6), pygame.SRCALPHA)
+        pygame.draw.ellipse(shadow, (0, 0, 0, 70), shadow.get_rect())
+        surface.blit(shadow, shadow.get_rect(center=(dest.centerx, dest.bottom - 2)))
+        surface.blit(frame, dest)
 
     def _blocked(self, tilemap: TileMap, x: float, y: float) -> bool:
-        # Sample player footprint corners
         half_w = self.w * 0.35
         half_h = self.h * 0.35
         points = (

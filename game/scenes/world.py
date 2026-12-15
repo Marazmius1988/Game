@@ -52,9 +52,7 @@ class WorldScene(Scene):
         surface.fill((18, 16, 20))
         self.map.draw(surface, self.camera_x, self.camera_y)
 
-        # Draw player in camera space
-        rect = self.player.rect.move(int(-self.camera_x), int(-self.camera_y))
-        pygame.draw.rect(surface, self.player.color, rect)
+        self.player.draw(surface, self.camera_x, self.camera_y)
 
         # Fog vignette
         fog = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
