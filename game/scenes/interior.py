@@ -30,6 +30,9 @@ class InteriorScene(Scene):
         for o in base.objects:
             if world.party.has_looted(interior_id, o.id):
                 continue
+            # Recruited companions no longer linger as talkable furniture NPCs
+            if o.kind == "npc" and world.party.has_companion(o.id):
+                continue
             # Already in bags (unique / prior save) → hide and remember as looted
             if o.kind == "item" and o.item_id and world.party.inventory.has(o.item_id):
                 world.party.mark_looted(interior_id, o.id)
@@ -102,9 +105,9 @@ class InteriorScene(Scene):
         return CombatScene(self, ENCOUNTERS[encounter_id])
 
     def _maybe_house_wrath_on_exit(self) -> Optional[Scene]:
-        """After the ritual, the house lashes out once when leaving floor 1."""
+        """After the ritual, the house lashes out once when leaving any DH floor."""
         party = self.world.party
-        if self.interior.id != "dh_floor1":
+        if not self.interior.id.startswith("dh_"):
             return None
         if not party.flag("death_house_ritual_seen"):
             return None
@@ -138,7 +141,8 @@ class InteriorScene(Scene):
             return None
         if obj.portal_to:
             if self.interior.id == "dh_floor1" and obj.portal_to == "dh_basement":
-                self.world.party.quests.set_stage("death_house", 2)
+                # Entering the crypt advances toward the ritual (no regress thanks to set_stage)
+                self.world.party.quests.set_stage("death_house", 3)
             nxt = InteriorScene(self.world, obj.portal_to)
             nxt.player.sheet = self.player.sheet
             return nxt
@@ -171,6 +175,17 @@ class InteriorScene(Scene):
                     elif obj.item_id == "rose_ribbon":
                         self.world.party.set_flag("found_children_truth")
                         self.world.party.quests.set_stage("death_house", 2)
+                    elif obj.item_id == "cult_mask":
+                        self.world.party.set_flag("examined_cult_mask")
+                        self.world.party.quests.set_stage("death_house", 2)
+                    elif obj.item_id == "kolyan_coffin":
+                        self.world.party.set_flag("carrying_kolyan")
+                        self.world.party.set_flag("took_coffin")
+                        if not self.world.party.quests.is_active("bury_kolyan"):
+                            self.world.party.quests.start("bury_kolyan", 0)
+                        self.world.party.quests.set_stage("bury_kolyan", 1)
+                        if self.world.party.quests.is_active("escort_ireena"):
+                            self.world.party.quests.set_stage("escort_ireena", 2)
                 else:
                     msg = f"{msg} Предмет убран с пола."
             self._msg = msg if len(msg) < 160 else msg[:157] + "…"
@@ -181,15 +196,27 @@ class InteriorScene(Scene):
                 interior_id=self.interior.id,
             )
             return None
+        # Cemetery burial: coffin + plot (aligns quest text with E6)
+        if obj.id == "grave_plot":
+            return self._try_cemetery_burial()
         # Examining key story props advances understanding
         if obj.id == "children_remains":
             self.world.party.set_flag("found_children_truth")
             self.world.party.quests.set_stage("death_house", 2)
         if obj.id == "walter_secret":
             self.world.party.set_flag("learned_walter_secret")
-        if obj.id == "cult_mask":
-            self.world.party.set_flag("examined_cult_mask")
             self.world.party.quests.set_stage("death_house", 2)
+            self._msg = (
+                (obj.examine or obj.name)
+                + " Вальтера живым здесь не найти — тайна дома ведёт в подвал, к кругу."
+            )
+            self._msg_timer = 6.0
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
         refresh_narrator(
             self.world.party,
             location_id=self.world.campaign.location_id,
@@ -197,6 +224,42 @@ class InteriorScene(Scene):
         )
         self._msg = obj.examine or obj.name
         self._msg_timer = 5.5
+        return None
+
+    def _try_cemetery_burial(self) -> None:
+        party = self.world.party
+        if party.flag("kolyan_buried"):
+            self._msg = "Здесь уже покоится Колян. Земля приняла своё."
+            self._msg_timer = 3.5
+            return None
+        if not party.inventory.has("kolyan_coffin"):
+            self._msg = (
+                "Свободный участок для бургомистра. Сначала возьмите гроб у Ирины "
+                "и поговорите с Донавичем — или принесите гроб сюда."
+            )
+            self._msg_timer = 5.0
+            return None
+        party.inventory.remove("kolyan_coffin", 1)
+        party.set_flag("kolyan_buried")
+        party.set_flag("carrying_kolyan", False)
+        party.quests.complete("bury_kolyan")
+        if party.quests.is_active("escort_ireena"):
+            party.quests.set_stage("escort_ireena", 3)
+        if not party.inventory.has("morninglord_symbol"):
+            ok, grant = party.inventory.add("morninglord_symbol", 1)
+            extra = f" {grant}" if ok else ""
+        else:
+            extra = ""
+        self._msg = (
+            "Вы опускаете гроб. Рассвет ещё далёк, но обряд свершён — Колян предан земле."
+            + extra
+        )
+        self._msg_timer = 6.0
+        refresh_narrator(
+            party,
+            location_id=self.world.campaign.location_id,
+            interior_id=self.interior.id,
+        )
         return None
 
     def _try_assault(self) -> Optional[Scene]:
