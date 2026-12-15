@@ -13,7 +13,7 @@ from typing import Sequence
 from combat_engine.dice import DiceRoller, RollMode
 from combat_engine import events as ev
 from combat_engine.events import CombatEvent, EventBus
-from combat_engine.grid import BattleGrid, Pos
+from combat_engine.grid import BattleGrid, Pos, chebyshev
 from combat_engine.models import (
     Action,
     ActionType,
@@ -23,6 +23,7 @@ from combat_engine.models import (
     active_combatants,
     living,
 )
+from combat_engine.tactics import basic_melee_action, ensure_tactical_actions
 
 
 class OutOfRangeError(ValueError):
@@ -133,6 +134,10 @@ class CombatEngine:
         if self._started:
             return
         self._started = True
+        for ent in self.entities:
+            ensure_tactical_actions(ent)
+            ent.reaction_available = True
+            ent.is_disengaged = False
         teams: dict[str, list[str]] = {}
         for ent in self.entities:
             teams.setdefault(ent.team, []).append(ent.name)
@@ -185,6 +190,18 @@ class CombatEngine:
     def _begin_turn(self, actor: Entity | None) -> None:
         if actor is None or not actor.is_alive:
             return
+        # Reaction + tactical flags refresh at the start of this creature's turn.
+        actor.reaction_available = True
+        actor.is_disengaged = False
+        if actor.has_condition(Condition.DODGING):
+            actor.remove_condition(Condition.DODGING)
+            self.event_bus.emit(
+                ev.condition_expired(
+                    target_id=actor.id,
+                    target_name=actor.name,
+                    condition=Condition.DODGING.value,
+                )
+            )
         actor.resources.reset(actor.speed)
         actor.tick_cooldowns()
         self.event_bus.emit(
@@ -271,6 +288,7 @@ class CombatEngine:
         """
         Move ``actor`` along the shortest path toward ``target_pos``.
 
+        Steps cell-by-cell so opportunity attacks can interrupt mid-path.
         Returns the path taken (inclusive). Raises ``MovementError`` on failure.
         """
         if self.grid is None:
@@ -298,20 +316,81 @@ class CombatEngine:
         if cost == 0:
             return path
 
-        actor.resources.movement -= cost
-        actor.position = target_pos
-        self.grid.place(actor.id, target_pos)
+        taken: list[Pos] = [path[0]]
+        spent = 0
+        for i in range(1, len(path)):
+            leaving = path[i - 1]
+            nxt = path[i]
+            if not actor.is_disengaged:
+                self._resolve_opportunity_attacks(actor, leaving)
+                if not actor.is_active_in_combat or self._finished:
+                    actor.resources.movement = max(0, actor.resources.movement - spent)
+                    if spent > 0 or taken[-1] != start:
+                        self.event_bus.emit(
+                            ev.entity_moved(
+                                entity_id=actor.id,
+                                entity_name=actor.name,
+                                from_pos=start,
+                                to_pos=actor.position,
+                                path=taken,
+                                movement_spent=spent,
+                            )
+                        )
+                    self._check_finished()
+                    return taken
+            actor.position = nxt
+            self.grid.place(actor.id, nxt)
+            taken.append(nxt)
+            spent += 1
+
+        actor.resources.movement -= spent
         self.event_bus.emit(
             ev.entity_moved(
                 entity_id=actor.id,
                 entity_name=actor.name,
                 from_pos=start,
-                to_pos=target_pos,
-                path=path,
-                movement_spent=cost,
+                to_pos=actor.position,
+                path=taken,
+                movement_spent=spent,
             )
         )
-        return path
+        self._check_finished()
+        return taken
+
+    def _enemies_threatening(self, cell: Pos, mover: Entity) -> list[Entity]:
+        """Living active foes adjacent (Chebyshev 1) who can spend a reaction."""
+        foes: list[Entity] = []
+        for ent in self.entities:
+            if ent.id == mover.id or ent.team == mover.team:
+                continue
+            if not ent.is_active_in_combat or not ent.can_act():
+                continue
+            if not ent.reaction_available:
+                continue
+            if chebyshev(ent.position, cell) != 1:
+                continue
+            foes.append(ent)
+        return foes
+
+    def _resolve_opportunity_attacks(self, mover: Entity, leaving_cell: Pos) -> None:
+        """Trigger melee OAs from foes who threaten ``leaving_cell``."""
+        for attacker in self._enemies_threatening(leaving_cell, mover):
+            if not mover.is_active_in_combat or self._finished:
+                break
+            if not attacker.reaction_available:
+                continue
+            attacker.reaction_available = False
+            self.event_bus.emit(
+                ev.opportunity_attack_triggered(
+                    attacker_id=attacker.id,
+                    attacker_name=attacker.name,
+                    target_id=mover.id,
+                    target_name=mover.name,
+                    cell=leaving_cell,
+                )
+            )
+            melee = basic_melee_action(attacker)
+            self._resolve_attack(attacker, melee, mover)
 
     def approach_target(
         self,
@@ -440,7 +519,16 @@ class CombatEngine:
             )
             return False
 
-        is_heal = (not action.is_attack) and action.damage_type is DamageType.NONE
+        is_tactical = (
+            action.has_tag("dash")
+            or action.has_tag("disengage")
+            or action.has_tag("dodge")
+        )
+        is_heal = (
+            (not action.is_attack)
+            and action.damage_type is DamageType.NONE
+            and not is_tactical
+        )
         is_self_heal = is_heal and (
             action.has_tag("second_wind") or action.range_cells == 0
         )
@@ -505,6 +593,9 @@ class CombatEngine:
         actor.resources.spend(action.action_type)
         actor.start_cooldown(action)
 
+        if is_tactical:
+            return self._resolve_tactical(actor, action)
+
         if not action.is_attack:
             apply_to = actor if is_self_heal else (target or actor)
             if is_heal:
@@ -542,6 +633,59 @@ class CombatEngine:
 
         assert target is not None
         return self._resolve_attack(actor, action, target)
+
+    def _resolve_tactical(self, actor: Entity, action: Action) -> bool:
+        """Dash / Disengage / Dodge (action economy already spent)."""
+        if action.has_tag("dash"):
+            gain = int(actor.speed)
+            actor.resources.movement += gain
+            self.event_bus.emit(
+                ev.tactical_action_used(
+                    actor_id=actor.id,
+                    actor_name=actor.name,
+                    action_name=action.name,
+                    tag="dash",
+                    detail=f"+{gain} кл. движения (сейчас {actor.resources.movement})",
+                )
+            )
+            return True
+        if action.has_tag("disengage"):
+            actor.is_disengaged = True
+            self.event_bus.emit(
+                ev.tactical_action_used(
+                    actor_id=actor.id,
+                    actor_name=actor.name,
+                    action_name=action.name,
+                    tag="disengage",
+                    detail="без атак по возможности до следующего хода",
+                )
+            )
+            return True
+        if action.has_tag("dodge"):
+            actor.add_condition(Condition.DODGING, -1)
+            self.event_bus.emit(
+                ev.condition_applied(
+                    target_id=actor.id,
+                    target_name=actor.name,
+                    condition=Condition.DODGING.value,
+                    duration_turns=-1,
+                    source_name=actor.name,
+                )
+            )
+            self.event_bus.emit(
+                ev.tactical_action_used(
+                    actor_id=actor.id,
+                    actor_name=actor.name,
+                    action_name=action.name,
+                    tag="dodge",
+                    detail="атаки по вам с помехой",
+                )
+            )
+            return True
+        self.event_bus.emit(
+            ev.action_failed(actor_name=actor.name, reason="неизвестное тактическое действие")
+        )
+        return False
 
     def _entities_in_aoe(self, origin: Pos, radius: int, *, exclude_team: str | None = None) -> list[Entity]:
         hits: list[Entity] = []
@@ -681,9 +825,17 @@ class CombatEngine:
         # Melee vs prone / unconscious → advantage
         if target.has_condition(Condition.PRONE) or target.has_condition(Condition.UNCONSCIOUS):
             adv += 1
+        # Dodge → disadvantage on attacks against the dodging creature
+        if target.has_condition(Condition.DODGING):
+            dis += 1
         mode = self.dice.resolve_mode(adv, dis)
         bonus = action.attack_bonus(actor)
         roll = self.dice.roll_d20(bonus, mode=mode)
+
+        cover_bonus = 0
+        if self.grid is not None and action.range_cells > 1:
+            cover_bonus = self.grid.get_cover_bonus(actor.position, target.position)
+        effective_ac = target.ac + cover_bonus
 
         # Natural 1 always misses; natural 20 always hits (and crits)
         is_fumble = roll.is_fumble
@@ -693,7 +845,7 @@ class CombatEngine:
         elif is_crit:
             hit = True
         else:
-            hit = roll.total >= target.ac
+            hit = roll.total >= effective_ac
 
         self.event_bus.emit(
             ev.attack_rolled(
@@ -705,12 +857,13 @@ class CombatEngine:
                 d20=roll.d20_raw or 0,
                 bonus=bonus,
                 total=roll.total,
-                ac=target.ac,
+                ac=effective_ac,
                 hit=hit,
                 is_crit=is_crit and hit,
                 is_fumble=is_fumble,
                 mode=mode.value,
                 faces=list(roll.all_d20 or roll.faces),
+                cover_bonus=cover_bonus,
             )
         )
 
@@ -954,45 +1107,13 @@ class CombatEngine:
 
     def auto_act(self, actor: Entity | None = None) -> bool:
         """
-        Simple AI: pick a living enemy and an attack; move into range if grid is set.
-        Returns whether an action was executed.
-        """
-        actor = actor or self.current_actor
-        if actor is None or not actor.can_act() or self._finished:
-            return False
-        enemies = self.enemies_of(actor)
-        if not enemies:
-            return False
-        # Prefer nearest enemy when grid is active
-        if self.grid is not None:
-            enemies.sort(key=lambda e: self.grid.get_distance(actor.position, e.position))
-        target = enemies[0]
+        Tactical AI turn (cover-aware targeting lives in combat resolution).
 
-        actions = [a for a in actor.actions if a.is_attack and actor.cooldown_ready(a)]
-        if not actions:
-            return False
-        # Prefer longest range, then ACTION over BONUS
-        actions.sort(
-            key=lambda a: (
-                a.range_cells,
-                1 if a.action_type is ActionType.ACTION else 0,
-            ),
-            reverse=True,
-        )
-        action = actions[0]
-        if self.grid is not None:
-            dist = self.grid.get_distance(actor.position, target.position)
-            if dist > action.range_cells:
-                self.approach_target(actor, target, desired_range=action.range_cells)
-            dist = self.grid.get_distance(actor.position, target.position)
-            if dist > action.range_cells:
-                return False
-        if not actor.resources.can_spend(action.action_type):
-            return False
-        try:
-            return self.execute_action(actor, action, target)
-        except OutOfRangeError:
-            return False
+        Delegates to ``combat_engine.ai.take_turn`` — no pygame.
+        """
+        from combat_engine.ai import take_turn
+
+        return take_turn(self, actor)
 
     def run_to_completion(self, *, max_steps: int = 500) -> CombatResult:
         """Run a fully automated fight (demo / tests)."""
@@ -1003,32 +1124,6 @@ class CombatEngine:
             actor = self.current_actor
             if actor and actor.can_act():
                 self.auto_act(actor)
-                if actor.resources.bonus_action and not self._finished:
-                    for action in actor.actions:
-                        if (
-                            action.action_type is ActionType.BONUS_ACTION
-                            and actor.cooldown_ready(action)
-                            and action.is_attack
-                        ):
-                            enemies = self.enemies_of(actor)
-                            if not enemies:
-                                break
-                            if self.grid is not None:
-                                enemies.sort(
-                                    key=lambda e: self.grid.get_distance(
-                                        actor.position, e.position
-                                    )
-                                )
-                                if (
-                                    self.grid.get_distance(actor.position, enemies[0].position)
-                                    > action.range_cells
-                                ):
-                                    break
-                            try:
-                                self.execute_action(actor, action, enemies[0])
-                            except OutOfRangeError:
-                                pass
-                            break
             self.advance()
             steps += 1
         if not self._finished:

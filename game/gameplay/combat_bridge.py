@@ -42,7 +42,7 @@ _CLASS_ACTIONS: dict[str, list[str]] = {
 }
 
 _CLASS_TRAITS: dict[str, list[str]] = {
-    "rogue": ["sneak_attack"],
+    "rogue": ["sneak_attack", "cunning_action"],
 }
 
 # Item id → action id when equipped / used as consumable

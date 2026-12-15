@@ -458,18 +458,56 @@ DIALOGUES: dict[str, dict] = {
                         "require_flag": "kolyan_at_church",
                         "hide_if_flag": "kolyan_buried",
                     },
-                    {"text": "Что за крик внизу?", "next": "doru"},
+                    {
+                        "text": "Что за крик внизу?",
+                        "next": "doru",
+                        "hide_if_any_flags": ["doru_defeated", "doru_locked"],
+                    },
+                    {
+                        "text": "О Дору…",
+                        "next": "doru_after_kill",
+                        "require_flag": "doru_defeated",
+                    },
+                    {
+                        "text": "О Дору…",
+                        "next": "doru_after_lock",
+                        "require_flag": "doru_locked",
+                    },
                     {"text": "О похоронах / Ирине.", "next": "advice", "require_flag": "kolyan_buried"},
                     {"text": "Прощайте.", "next": "END"},
                 ],
             },
             "doru": {
                 "text": (
-                    "Лицо Донавича темнеет. «Мой сын. Дору. Люк на цепи — ключ потерян. "
-                    "Не открывайте… пока не будете готовы встретить проклятие.»"
+                    "Лицо Донавича темнеет. «Мой сын. Дору. Жажда взяла его раньше, чем молитвы. "
+                    "Люк ведёт вниз. Если спуститесь — говорите с ним… или бейте. "
+                    "Я уже не знаю, что милосерднее.»"
                 ),
-                "actions": [{"op": "remember", "topic": "donavich_doru"}],
-                "choices": [{"text": "Поняли.", "next": "root"}],
+                "actions": [
+                    {"op": "remember", "topic": "donavich_doru"},
+                    {"op": "start_quest", "quest": "church_doru", "stage": 0},
+                    {"op": "set_flag", "flag": "heard_doru_cry"},
+                ],
+                "choices": [
+                    {"text": "Мы спустимся.", "next": "END"},
+                    {"text": "Пока не готовы.", "next": "END"},
+                ],
+            },
+            "doru_after_kill": {
+                "text": (
+                    "Донавич закрывает глаза. «Значит, сын мёртв во второй раз. "
+                    "Пусть Утренний Владыка судит меня, а не вас. Спасибо, что кончили муку.»"
+                ),
+                "actions": [{"op": "remember", "topic": "donavich_doru_dead"}],
+                "choices": [{"text": "Держитесь.", "next": "END"}],
+            },
+            "doru_after_lock": {
+                "text": (
+                    "«Вы заперли его… и оставили живым. Цепь снова держит. "
+                    "Я буду молиться у люка каждую ночь. Это не победа — но и не убийство. Спасибо.»"
+                ),
+                "actions": [{"op": "remember", "topic": "donavich_doru_locked"}],
+                "choices": [{"text": "Берегите засов.", "next": "END"}],
             },
             "burial": {
                 "text": (
@@ -705,10 +743,85 @@ DIALOGUES: dict[str, dict] = {
             },
         },
     },
+    "doru": {
+        "title": "Дору",
+        "start": "root",
+        "nodes": {
+            "root": {
+                "text": (
+                    "Цепь звенит. Юноша поднимает лицо — глаза голодные, губы дрожат. "
+                    "«Отец… молится наверху. А я… я слышу кровь в ваших жилах. "
+                    "Уйдите. Или убейте. Или… заприте дверь, если ещё можете смотреть на меня.»"
+                ),
+                "actions": [
+                    {"op": "set_flag", "flag": "doru_met"},
+                    {"op": "start_quest", "quest": "church_doru", "stage": 2},
+                    {"op": "set_quest_stage", "quest": "church_doru", "stage": 2},
+                ],
+                "choices": [
+                    {
+                        "text": "Напасть на Дору.",
+                        "next": "END",
+                        "actions": [
+                            {"op": "start_combat", "encounter": "doru_combat"},
+                        ],
+                    },
+                    {
+                        "text": "Успокоить и запереть в клетке (ХАР/МУД DC 13).",
+                        "next": "locked",
+                        "actions": [
+                            {
+                                "op": "ability_check",
+                                "ability": "cha_or_wis",
+                                "dc": 13,
+                                "success": "locked",
+                                "fail": "ambush",
+                            }
+                        ],
+                    },
+                    {
+                        "text": "Отступить наверх и закрыть люк.",
+                        "next": "retreat",
+                    },
+                ],
+            },
+            "locked": {
+                "text": (
+                    "Вы говорите тихо, как с испуганным ребёнком — и как со зверем. "
+                    "Дору отступает в клетку сам. Засов падает. Жажда бьётся о прутья, но держит."
+                ),
+                "actions": [
+                    {"op": "set_flag", "flag": "doru_locked"},
+                    {"op": "set_flag", "flag": "doru_met"},
+                    {"op": "complete_quest", "quest": "church_doru"},
+                    {"op": "add_xp", "xp": 100},
+                    {"op": "remember", "topic": "doru_locked"},
+                ],
+                "choices": [{"text": "Подняться к Донавичу.", "next": "END"}],
+            },
+            "ambush": {
+                "text": (
+                    "Слово срывается. Дору взвивается с пола — клыки, слёзы и удар в одном рывке. "
+                    "Разговор кончен."
+                ),
+                "choices": [
+                    {
+                        "text": "К бою!",
+                        "next": "END",
+                        "actions": [{"op": "start_combat", "encounter": "doru_combat"}],
+                    }
+                ],
+            },
+            "retreat": {
+                "text": "Вы пятитесь к лестнице. Люк закрывается над стоном. Крик останется ждать.",
+                "choices": [{"text": "Наверх.", "next": "END"}],
+            },
+        },
+    },
 }
 
-
 # Map interior / world object id -> dialogue id
+
 NPC_DIALOGUE_ID = {
     "ismark": "ismark",
     "arik": "arik",
@@ -724,4 +837,5 @@ NPC_DIALOGUE_ID = {
     "thorn": "thorn",
     "nursemaid": "nursemaid",
     "dh_ritual": "dh_ritual",
+    "doru": "doru",
 }

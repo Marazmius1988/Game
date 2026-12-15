@@ -33,6 +33,10 @@ class InteriorScene(Scene):
             # Recruited companions no longer linger as talkable furniture NPCs
             if o.kind == "npc" and world.party.has_companion(o.id):
                 continue
+            if o.id == "doru" and (
+                world.party.flag("doru_defeated") or world.party.flag("doru_locked")
+            ):
+                continue
             # Already in bags (unique / prior save) → hide and remember as looted
             if o.kind == "item" and o.item_id and world.party.inventory.has(o.item_id):
                 world.party.mark_looted(interior_id, o.id)
@@ -56,6 +60,7 @@ class InteriorScene(Scene):
         self._show_journal = False
         self._journal = JournalPanel()
         self._pending_combat: str | None = None
+        self._pending_dialogue: str | None = None
         self._update_camera()
         refresh_narrator(
             self.world.party,
@@ -67,6 +72,15 @@ class InteriorScene(Scene):
         ambush = ambush_for_interior(self.interior.id, self.world.party)
         if ambush is not None:
             self._pending_combat = ambush.id
+        elif (
+            self.interior.id == "church_basement"
+            and not self.world.party.flag("doru_defeated")
+            and not self.world.party.flag("doru_locked")
+            and not self.world.party.flag("doru_met")
+        ):
+            self._pending_dialogue = "doru"
+            self.world.party.quests.start("church_doru", 1)
+            self.world.party.quests.set_stage("church_doru", 1)
 
     def _label(self, text: str, color) -> pygame.Surface:
         key = f"{text}|{color}"
@@ -143,6 +157,9 @@ class InteriorScene(Scene):
             if self.interior.id == "dh_floor1" and obj.portal_to == "dh_basement":
                 # Entering the crypt advances toward the ritual (no regress thanks to set_stage)
                 self.world.party.quests.set_stage("death_house", 3)
+            if obj.portal_to == "church_basement":
+                self.world.party.quests.start("church_doru", 0)
+                self.world.party.quests.set_stage("church_doru", 1)
             nxt = InteriorScene(self.world, obj.portal_to)
             nxt.player.sheet = self.player.sheet
             return nxt
@@ -336,6 +353,12 @@ class InteriorScene(Scene):
             enc_id = self._pending_combat
             self._pending_combat = None
             return self._start_combat(enc_id)
+        if self._pending_dialogue:
+            from game.scenes.dialogue_ui import DialogueScene
+
+            npc_id = self._pending_dialogue
+            self._pending_dialogue = None
+            return DialogueScene(self, npc_id)
         if self._show_journal:
             return None
         dt = min(dt, 1.0 / 20.0)

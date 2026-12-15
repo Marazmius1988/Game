@@ -27,6 +27,36 @@ def chebyshev(a: Pos, b: Pos) -> int:
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
 
+def cells_on_line(start: Pos, end: Pos) -> list[Pos]:
+    """Inclusive Bresenham line of grid cells from ``start`` to ``end``."""
+    x0, y0 = start
+    x1, y1 = end
+    cells: list[Pos] = []
+    dx = abs(x1 - x0)
+    dy = abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx - dy
+    x, y = x0, y0
+    while True:
+        cells.append((x, y))
+        if x == x1 and y == y1:
+            break
+        e2 = 2 * err
+        stepped = False
+        if e2 > -dy:
+            err -= dy
+            x += sx
+            stepped = True
+        if e2 < dx:
+            err += dx
+            y += sy
+            stepped = True
+        if not stepped:
+            break
+    return cells
+
+
 @dataclass
 class BattleGrid:
     """
@@ -69,6 +99,20 @@ class BattleGrid:
 
     def get_distance(self, pos1: Pos, pos2: Pos) -> int:
         return chebyshev(pos1, pos2)
+
+    def get_cover_bonus(self, attacker_pos: Pos, target_pos: Pos) -> int:
+        """
+        Half cover (+2 AC) if an obstacle lies on the line of fire.
+
+        Melee (Chebyshev ≤ 1) never gains cover from intervening cells.
+        """
+        if chebyshev(attacker_pos, target_pos) <= 1:
+            return 0
+        line = cells_on_line(attacker_pos, target_pos)
+        for cell in line[1:-1]:
+            if cell in self.obstacles:
+                return 2
+        return 0
 
     def place(self, entity_id: str, pos: Pos) -> None:
         if not self.is_in_bounds(pos):

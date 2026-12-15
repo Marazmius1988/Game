@@ -145,8 +145,10 @@
     { "id": "zombie_house_e", "name": "Заражённый дом", "x": 31, "y": 13 }
   ],
   "encounters": [
-    { "id": "stray_wolves", "monster_ids": ["wolf"], "chance": 0.0, "status": "planned" },
-    { "id": "strahd_zombie_house", "monster_ids": ["zombie"], "chance": 0.0, "status": "planned", "trigger": "enter_zombie_house" }
+    { "id": "stray_wolves", "monster_ids": ["wolf", "wolf"], "chance": 0.22, "status": "active", "note": "Road table via road_encounters.py" },
+    { "id": "fog_zombies", "monster_ids": ["fog_zombie", "fog_zombie"], "chance": 0.22, "status": "active" },
+    { "id": "night_patrol", "monster_ids": ["barovian_scout", "barovian_scout"], "chance": 0.22, "status": "active" },
+    { "id": "strahd_zombie_house", "monster_ids": ["zombie"], "chance": 0.0, "status": "scripted", "trigger": "enter_zombie_house" }
   ],
   "tiles": [
     [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],

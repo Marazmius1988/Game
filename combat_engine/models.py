@@ -25,6 +25,7 @@ class Condition(Enum):
     PRONE = "prone"  # disadvantage on attacks; melee vs prone has advantage (simplified)
     INCAPACITATED = "incapacitated"  # cannot take actions
     UNCONSCIOUS = "unconscious"  # 0 HP death saves (heroes); cannot act
+    DODGING = "dodging"  # attacks against this creature have disadvantage
 
 
 class ActionType(Enum):
@@ -139,7 +140,7 @@ class Action:
     aoe_radius: int = 0
     """Chebyshev radius around target cell; 0 = single-target."""
     tags: list[str] = field(default_factory=list)
-    """Flags: finesse, light, ranged, sneak_attack_weapon, second_wind, …"""
+    """Flags: finesse, light, ranged, sneak_attack_weapon, second_wind, dash, disengage, dodge, …"""
 
     def attack_bonus(self, entity: "Entity") -> int:
         bonus = entity.stats.mod_for(self.ability) + self.attack_bonus_extra
@@ -162,7 +163,7 @@ class Action:
 
 @dataclass
 class TurnResources:
-    """Per-turn action economy (SRD MVP, no reactions)."""
+    """Per-turn action economy (SRD MVP; reactions live on Entity)."""
 
     action: bool = True
     bonus_action: bool = True
@@ -222,6 +223,10 @@ class Entity:
     death_save_failures: int = 0
     is_stabilized: bool = False
     is_permanently_dead: bool = False
+    reaction_available: bool = True
+    """One reaction per round; restored at the start of this creature's turn."""
+    is_disengaged: bool = False
+    """True after Disengage until the start of this creature's next turn."""
     # Runtime
     initiative: int = 0
     resources: TurnResources = field(default_factory=TurnResources)
@@ -286,7 +291,11 @@ class Entity:
         expired: list[Condition] = []
         kept: list[TimedCondition] = []
         for timed in self.conditions:
-            if timed.condition is Condition.UNCONSCIOUS and timed.remaining_turns < 0:
+            # Sticky until cleared explicitly (heal / start of own turn).
+            if timed.remaining_turns < 0 and timed.condition in (
+                Condition.UNCONSCIOUS,
+                Condition.DODGING,
+            ):
                 kept.append(timed)
                 continue
             timed.remaining_turns -= 1

@@ -147,27 +147,8 @@ def main() -> int:
         actor = engine.current_actor
         if actor and actor.can_act():
             print(f"\n--- Ход {actor.name} @ {actor.position} (раунд {engine.round_number}) ---")
+            # Tactical AI: Disengage / Dodge / OA-aware (combat_engine.ai)
             engine.auto_act(actor)
-            # bonus if in melee range
-            if actor.resources.bonus_action and not engine.is_finished:
-                for action in actor.actions:
-                    if (
-                        action.action_type is ActionType.BONUS_ACTION
-                        and actor.cooldown_ready(action)
-                        and action.is_attack
-                    ):
-                        enemies = engine.enemies_of(actor)
-                        if not enemies:
-                            break
-                        enemies.sort(
-                            key=lambda e: grid.get_distance(actor.position, e.position)
-                        )
-                        if grid.get_distance(actor.position, enemies[0].position) <= action.range_cells:
-                            try:
-                                engine.execute_action(actor, action, enemies[0])
-                            except OutOfRangeError:
-                                pass
-                        break
             print_grid(grid, fighters)
         engine.advance()
         steps += 1
@@ -182,6 +163,8 @@ def main() -> int:
             "EntityDied",
             "CombatEnded",
             "ActionFailed",
+            "OpportunityAttackTriggered",
+            "TacticalActionUsed",
         }:
             if event.type == "RoundStarted":
                 print(f"\n{event.message}")

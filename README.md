@@ -40,7 +40,7 @@ python main.py
 | `python main.py` | Кампания (основная игра) |
 | `python play_pygame.py` | Отдельный конструктор тактического боя |
 | `python demo.py` | Headless-демо `combat_engine` |
-| `pytest` | Тесты (~111) |
+| `pytest` | Тесты (**159**) |
 
 Повторный запуск (venv уже создан):
 
@@ -59,9 +59,9 @@ Linux/macOS: `source .venv/bin/activate` вместо `.\.venv\Scripts\activate`
 | WASD | Ходьба |
 | E | Войти / говорить / осмотреть / **начать бой с hazard** |
 | F | **Напасть** (не на сюжетных НПС) |
-| J | Журнал + инвентарь (↑↓ · E осмотреть · Q экипировать оружие) |
+| J | Журнал: **Tab/←→** Квесты · Инвентарь · Отряд (↑↓ · E/H зелье · D отпустить · Q экип.) |
 | Esc | Пауза / выход из здания (в бою после конца — вернуться) |
-| В бою | ЛКМ ход/атака · 1–9 умения · Space конец хода · Enter/M/R после боя — в мир |
+| В бою | ЛКМ ход/атака · **ПКМ** осмотр · **%** наведение · 1–9 умения · **Q/E/X** тактика · **V** звук · Space ход |
 
 **Пролог «Дом смерти»:** Esc из особняка = на улицу у дома, не в деревню. После ритуала в подвале дом бьёт один раз (`house_wrath`); затем **E у Розы → «Мы знаем правду»** — телепорт в Баровию. Дневник / лента / маска — сюжетные улики (читаются в J), не ключи от дверей. Поднятый предмет пропадает с пола.
 
@@ -88,15 +88,24 @@ Game/
   demo.py                 # console demo combat_engine
   requirements.txt
   README.md
-  combat_engine/          # headless бой (dice, grid, engine, events, loader)
-  ui_pygame/              # pygame UI боя + VFX (без импортов pygame в engine)
+  combat_engine/          # headless бой — без pygame
+    engine.py, models.py, events.py, dice.py, grid.py, loader.py
+    tactics.py            # Dash / Disengage / Dodge
+    ai.py                 # тактический ИИ врагов
+    hit_chance.py         # read-only % попадания / SAVE DC для UI
+  ui_pygame/              # pygame UI боя
+    controller.py, renderer.py, vfx.py, initiative_bar.py
+    inspector.py          # ПКМ-карточка осмотра бойца
+    audio.py              # процедурный SFX (без .wav/.mp3 в git)
   game/
     app.py, config.py
     campaign/             # campaign.json + locations + intro
     characters/           # stats, catalog, builder
     combat/rules.py       # формулы adventure-слоя (не путать с combat_engine)
-    gameplay/             # PartyState, квесты, диалоги, торговля, encounters
-    scenes/               # Boot, Intro, Create, World, Interior, Combat, Dialogue, Shop
+    gameplay/             # PartyState, квесты, диалоги, торговля, encounters,
+                          # journal_panel, road_encounters, ability_checks
+    scenes/               # Boot, Intro, Create, World, Interior, Combat,
+                          # Dialogue, Shop, EncounterEvent
     world/                # map, interior, death_house
     gfx/                  # тайлы, здания, интерьеры, модели рас
   data/
@@ -105,22 +114,23 @@ Game/
     characters.json           # каст сценария: раса/класс/внешность
     actions.json, templates.json, maps.json   # контент combat_engine
     maps/village_barovia.json, maps/death_house.json
-  tests/
+  tests/                  # pytest (159)
+  saves/                  # локальные сейвы (не в git)
 ```
 
 ## Architecture
 
 ### Два слоя боя
 
-1. **`combat_engine/`** — чистая логика (инициатива, движение Чебышёв, атаки, лечение, события). Без pygame.
-2. **`ui_pygame/` + `game/scenes/combat_scene.py`** — отрисовка, ввод, VFX; в кампании открывается как модальная сцена поверх World/Interior.
+1. **`combat_engine/`** — чистая логика (инициатива, движение Чебышёв, атаки, OA, cover, тактика, AI, лечение, события). Без pygame.
+2. **`ui_pygame/` + `game/scenes/combat_scene.py`** — отрисовка, ввод, VFX, инспектор, hit%, звук; в кампании — модальная сцена поверх World/Interior.
 
-Связка сюжета с боем: `game/gameplay/encounters.py` (энкаунтеры) + `game/gameplay/combat_bridge.py` (статы/награды/`PartyState`).
-Награды монстров: `xp_reward`, `gold_reward`, `loot_table` в `data/monsters.json` (мм / XP).
+Связка сюжета с боем: `encounters.py` / `road_encounters.py` + `combat_bridge.py` (статы/награды/`PartyState`).
+Награды монстров: `xp_reward`, `gold_reward`, `loot_table` в `data/monsters.json`.
 
 ### Сцены кампании
 
-`BootScene` → `IntroScene` → `CharacterCreateScene` → `WorldScene` ⇄ `InteriorScene` ⇄ `DialogueScene` / `ShopScene` / **`CombatScene`**.
+`BootScene` → `IntroScene` → `CharacterCreateScene` → `WorldScene` ⇄ `InteriorScene` ⇄ `DialogueScene` / `ShopScene` / `EncounterEventScene` / **`CombatScene`**.
 
 ### Контент
 
@@ -156,49 +166,44 @@ Game/
 
 ## Status (2026-12-15)
 
-**Сделано**
+**Сделано (актуальный `main` после merge `dev-combat-ux-audio`)**
 
-- Каркас pygame, расы/классы, кости, готический UI.
-- Кампания CoS-структуры: `campaign.json`, `locations.json`.
-- Пролог **Дом смерти** (этажи, подвал, Роза/Торн, ритуал, гнев дома) → **деревня Баровия**.
-- POI главы 3: **E1–E6** + заражённые дома; интерьеры, НПС, торговля, похороны Коляна (церковь/кладбище).
-- Деревня: эскорт Ирины и зацепки (Гертруда / Мадам Ева) **осознанно ждут** следующих локаций — не «скоро» на карте.
-- Диалоги, память тем, журнал (J), unique-лут, торговля Бильдрат/Арик, сейвы в меню.
-- **Headless `combat_engine`** + JSON loader + VFX-слой `ui_pygame`.
-- **Бой в кампании:** hazards Дома смерти, засада в зомби-домах, гнев дома после ритуала; **F** — напасть (сюжетные НПС защищены).
-- **Синхронизация `PartyState ↔ CombatScene`:** герой входит со статами/HP/оружием/зельями (`combat_bridge.py`); после победы — HP, XP, золото, лут, списание расходников; сводка на баннере.
-- **Спутники:** `PartyState.companions` (до 4 бойцов), шаблоны `data/companions.json` (Исмарк / Ирина), найм в диалогах, сейвы, все члены партии в бою; HUD «Отряд» в World/Interior.
-- **Каст и спрайты:** расширенные расы/классы; `data/characters.json` для НПС и врагов; процедурные спрайты по расе/классу/чертам (`character_sprites.py`) в мире, интерьерах и бою.
-- **Классовые механики боя:** AOE + спасброски (Маг), Sneak Attack (Плут), Second Wind (Воин); превью зоны и VFX взрыва в `ui_pygame`.
-- **Death saving throws:** герои на 0 HP → `UNCONSCIOUS` + броски 1d20; лечение поднимает; 3 провала / TPK; KO-индикатор и пипы в UI.
-- **Initiative Tracker UI:** верхняя полоска раунда + карточки бойцов (`ui_pygame/initiative_bar.py`); hover sync на сетке + tooltip; цветные бейджи состояний у HP на клетке; геттер `CombatEngine.initiative_tracker()`.
-- **Пролог UX:** журнал J с осмотром/экипировкой; сюжетные предметы с читаемыми notes; подсказки выхода через Розу; лут снимается с пола (live draw + persist в сейве).
-- README: явный **Quick start (Windows)** для запуска кампании.
-- **Спрайт героя в бою:** `visual_id=pc:race:class` (тифлинг и др. расы больше не сбрасываются в human).
-- Тесты: **pytest** **118** (вкл. `test_prologue_village_polish`).
+*Кампания / мир*
+- Каркас pygame, расы/классы, кости, готический UI; Quick start (Windows).
+- CoS-структура: `campaign.json`, `locations.json`; пролог **Дом смерти** → **деревня Баровия** (E1–E6, интерьеры, НПС, торговля, похороны Коляна).
+- Диалоги, память тем, unique-лут, сейвы; эскорт Ирины / Гертруда / Мадам Ева ждут следующих локаций.
+- **Дору** (подвал церкви): бой / заточение DC13 / отступление; флаги `doru_*`; квест `church_doru`.
+- **Дорожные встречи** на окраинах: волки / туманные зомби / патруль (~0.22 + кулдаун; скрытность ЛОВ DC12).
 
-**Не сделано / слабые места для ревью требований**
+*Партия*
+- Спутники (до 4 в бою): найм Исмарка/Ирины; HUD «Отряд»; сейвы HP/состава/зелий.
+- Журнал **J**: вкладки Квесты / Инвентарь / Отряд; зелье на члена отряда (`H`/`E`); отпуск спутника (`D`×2).
 
-- Лагерь Вистани / Мадам Ева / **Тарокка**.
-- Случайные волки (`stray_wolves`, chance 0); Дору после люка.
-- Спутники не ходят отдельными спрайтами в WorldScene (только лидер на карте; в бою — полный отряд).
-- Остальные локации карт; Страд как сущность; полный список заклинаний/слотов 5e.
-- Баланс энкаунтеров, AI врагов; death saves mid-combat в сейвах.
-- Сохранения mid-combat; дальнейший UX боя (реакции, OA).
+*Бой (`combat_engine` без pygame + `ui_pygame`)*
+- Сетка, OA, Dash / Disengage / Dodge, Half Cover (+2 AC), death saves, AOE/сейвы, sneak attack, second wind.
+- Тактический ИИ (`ai.py`); bridge PartyState ↔ CombatScene; Initiative Tracker; VFX.
+- **UX:** ПКМ-инспектор; плашка `%` / SAVE DC / HEAL; процедурный звук (mute **V**).
+- Тесты: **pytest 159**.
+
+**Не сделано / слабые места**
+
+- Лагерь Вистани / Мадам Ева / Тарокка; следующие карты глав.
+- Спрайты спутников на World-карте; ¾ cover; mid-combat saves; volume UI.
+- Межлокационные random encounters; полный 5e (слоты, реакции Shield/Ready).
 
 ## Review focus (механики — что просить дальше)
 
 Используйте этот список как чеклист для ТЗ / user stories:
 
-1. **Экономика действия** — reactions, dash/disengage/dodge, opportunity attacks?
-2. **Партия** — спрайты спутников на карте; увольнение / AI вне боя?
+1. **Экономика действия** — OA + Dash/Disengage/Dodge + Half Cover + AI есть; дальше: ¾ cover, Ready, Shield?
+2. **Партия** — спрайты спутников на карте; AI вне боя; экипировка спутников?
 3. **Смерть и поражение** — death saves, TPK, «отступить», последствия для сюжета.
 4. **Награды** — XP vs milestones; лут с трупов; привязка к квестам.
 5. **Агро и инициация** — только scripted hazards vs свободный Attack на всех; репутация деревни.
 6. **Магия** — слоты, cantrips, концентрация, списки по классам.
 7. **Условия** — полный набор 5e vs текущий poisoned/prone/stunned.
 8. **Тарокка / артефакты** — генерация мест vs фиксированный сценарий.
-9. **Случайные встречи** — волки, ночь, дороги между локациями.
+9. **Случайные встречи** — MVP на окраинах деревни есть; межлокационные переходы / ночной цикл — дальше.
 10. **Сохранения** — что сохранять в бою / на этажах Дома смерти.
 
 ## Decisions
@@ -224,13 +229,18 @@ Game/
 | 2026-12-15 | Пролог: выход в деревню только через Розу после ритуала; лут live | Не путать Esc из дома с побегом из долины; предметы не «залипают» на полу |
 | 2026-12-15 | Полируем текущие локации; следующие — по мере продвижения | Не раздувать весь CoS сразу |
 | 2026-12-15 | Квест-стадии только вперёд; shop-полки = prop; маска в инвентарь | Сюжет ↔ код без «бесплатного лута» и отката журнала |
+| 2026-12-15 | Дору: три исхода (бой / заточение DC13 / отступление); дорожные встречи с кулдауном + скрытность DC12 | Закрыть сюжетные дыры главы 3 в деревне без копирования текста модуля |
+| 2026-12-15 | OA / Dash/Disengage/Dodge; Half Cover; ИИ в `combat_engine/ai.py` | Тактика без pygame в ядре |
+| 2026-12-15 | Журнал J: вкладка «Отряд»; зелье на спутника; отпуск с подтверждением | Управление партией вне боя без отдельного экрана |
+| 2026-12-15 | Stash `wip-barovia-events` применён поверх тактики (`apply`, stash сохранён) | Не потерять WIP Баровии при слиянии веток |
+| 2026-12-15 | Hit% в `combat_engine/hit_chance.py`; звук процедурно без бинарных ассетов | UI информативен; репозиторий лёгкий; ядро без pygame |
+| 2026-12-15 | ПКМ-инспектор + mute V; SFX на Attack/AOE/Heal/End | Тактильный отклик без внешних .wav |
 
 ## Next (suggested order)
 
-1. **Полировка текущей локации** (пролог + деревня) до согласованности сюжета и кода — приоритет.
-2. По мере продвижения — следующие локации по одной (лагерь Вистани / Мадам Ева → Валлаки…), без «всего модуля сразу».
-3. Дору / люк; случайные волки на дороге.
-4. Reactions / OA; полировка AI — после контентного контура.
+1. Плейтест свежего `main` (деревня: Дору / дороги / отряд J; бой: ПКМ / % / звук).
+2. Следующая локация по одной: лагерь Вистани / Мадам Ева → Валлаки… (без «всего модуля сразу»).
+3. ¾ cover / Ready / Shield; volume в меню; спрайты спутников на карте.
 
 ## Open questions
 

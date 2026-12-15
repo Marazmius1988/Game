@@ -8,6 +8,7 @@ import pygame
 
 from combat_engine.engine import CombatEngine
 from combat_engine.grid import BattleGrid, Pos
+from combat_engine.hit_chance import HitEstimate
 from combat_engine.loader import ENEMY_TEAM, PLAYER_TEAM
 from combat_engine.models import ActionType, Condition, Entity
 from ui_pygame.initiative_bar import InitiativeBar, draw_tooltip
@@ -33,6 +34,7 @@ CONDITION_BADGES: dict[Condition, tuple[str, tuple[int, int, int]]] = {
     Condition.STUNNED: ("S", (160, 90, 200)),
     Condition.INCAPACITATED: ("X", (140, 140, 150)),
     Condition.UNCONSCIOUS: ("KO", (255, 190, 70)),
+    Condition.DODGING: ("DODGE", (90, 170, 220)),
 }
 
 COLOR_BG = (18, 16, 22)
@@ -101,6 +103,9 @@ class CombatRenderer:
         aoe_preview: set[Pos] | None = None,
         hover_entity_id: str | None = None,
         mouse_pos: tuple[int, int] | None = None,
+        hit_estimate: HitEstimate | None = None,
+        cursor_pos: tuple[int, int] | None = None,
+        audio_muted: bool = False,
     ) -> None:
         surface.fill(COLOR_BG)
         shake = vfx.shake_offset() if vfx is not None else (0, 0)
@@ -128,6 +133,7 @@ class CombatRenderer:
             selected_action_index,
             end_turn_rect,
             action_rects,
+            audio_muted=audio_muted,
         )
         if hover_entity_id and mouse_pos is not None:
             ent = next((e for e in entities if e.id == hover_entity_id), None)
@@ -138,8 +144,41 @@ class CombatRenderer:
                     font=self.font_sm,
                     anchor=(mouse_pos[0] + 14, mouse_pos[1] + 18),
                 )
+        if hit_estimate is not None and cursor_pos is not None:
+            self._draw_hit_badge(surface, hit_estimate, cursor_pos)
         if engine.is_finished:
             self._draw_end_banner(surface, engine, new_party_rect)
+
+    def _draw_hit_badge(
+        self,
+        surface: pygame.Surface,
+        estimate: HitEstimate,
+        cursor: tuple[int, int],
+    ) -> None:
+        text = estimate.label
+        chip = self.font_sm.render(text, True, (12, 12, 16))
+        pad_x, pad_y = 8, 4
+        box = pygame.Rect(
+            cursor[0] + 16,
+            cursor[1] - 28,
+            chip.get_width() + pad_x * 2,
+            chip.get_height() + pad_y * 2,
+        )
+        # Keep on screen
+        box.x = max(8, min(box.x, surface.get_width() - box.w - 8))
+        box.y = max(8, min(box.y, surface.get_height() - box.h - 8))
+        color = (220, 200, 120)
+        if estimate.kind == "heal":
+            color = (120, 200, 150)
+        elif estimate.kind == "save":
+            color = (160, 180, 220)
+        elif estimate.mode == "disadvantage":
+            color = (200, 140, 100)
+        elif estimate.mode == "advantage":
+            color = (140, 210, 140)
+        pygame.draw.rect(surface, color, box, border_radius=4)
+        pygame.draw.rect(surface, (40, 40, 48), box, 1, border_radius=4)
+        surface.blit(chip, (box.x + pad_x, box.y + pad_y))
 
     def _draw_grid(
         self,
@@ -332,6 +371,8 @@ class CombatRenderer:
         selected_action_index: int,
         end_turn_rect: pygame.Rect,
         action_rects: list[pygame.Rect],
+        *,
+        audio_muted: bool = False,
     ) -> None:
         panel = pygame.Rect(20, HUD_Y, LOG_X - 40, HUD_H)
         pygame.draw.rect(surface, COLOR_PANEL, panel)
@@ -353,38 +394,66 @@ class CombatRenderer:
 
         action_rects.clear()
         x = 36
-        y = HUD_Y + 48
+        y = HUD_Y + 42
         for i, action in enumerate(actor.actions):
             ready = actor.cooldown_ready(action) and actor.resources.can_spend(action.action_type)
-            label = f"{i + 1}. {action.name} ({action.range_cells}кл)"
+            hotkey = ""
+            if action.has_tag("dash"):
+                hotkey = "Q"
+            elif action.has_tag("disengage"):
+                hotkey = "E"
+            elif action.has_tag("dodge"):
+                hotkey = "X"
+            prefix = f"{hotkey}." if hotkey else f"{i + 1}."
+            label = f"{prefix} {action.name}"
+            if action.range_cells > 0 and action.is_attack:
+                label += f" ({action.range_cells}кл)"
             if action.action_type is ActionType.BONUS_ACTION:
                 label += " [B]"
-            w = max(140, self.font_sm.size(label)[0] + 16)
-            rect = pygame.Rect(x, y, w, 28)
+            w = max(110, min(168, self.font_sm.size(label)[0] + 14))
+            rect = pygame.Rect(x, y, w, 26)
             action_rects.append(rect)
             hot = i == selected_action_index
             color = COLOR_BTN_HOT if hot else COLOR_BTN
-            if not ready:
+            if action.has_tag("dash") or action.has_tag("disengage") or action.has_tag("dodge"):
+                color = (45, 70, 90) if ready else (35, 34, 40)
+            elif not ready:
                 color = (35, 34, 40)
             pygame.draw.rect(surface, color, rect, border_radius=4)
-            pygame.draw.rect(surface, COLOR_ACTIVE if hot else (80, 78, 90), rect, 1, border_radius=4)
+            border = COLOR_ACTIVE if hot else (
+                (90, 140, 170) if hotkey else (80, 78, 90)
+            )
+            pygame.draw.rect(surface, border, rect, 1, border_radius=4)
             surface.blit(
                 self.font_sm.render(label, True, COLOR_TEXT if ready else COLOR_MUTED),
-                (rect.x + 8, rect.y + 6),
+                (rect.x + 6, rect.y + 5),
             )
-            x += w + 8
+            x += w + 6
+            if x > LOG_X - 220:
+                x = 36
+                y += 30
 
         end_turn_rect.update(LOG_X - 200, HUD_Y + 48, 160, 36)
         pygame.draw.rect(surface, COLOR_BTN_HOT, end_turn_rect, border_radius=4)
         pygame.draw.rect(surface, COLOR_ACTIVE, end_turn_rect, 1, border_radius=4)
         end_label = self.font.render("Ход (Space)", True, COLOR_TEXT)
         surface.blit(end_label, end_label.get_rect(center=end_turn_rect.center))
+        flags = []
+        if actor.is_disengaged:
+            flags.append("Disengage")
+        if actor.has_condition(Condition.DODGING):
+            flags.append("Dodge")
+        if not actor.reaction_available:
+            flags.append("Реакция×")
+        if audio_muted:
+            flags.append("🔇")
+        flag_s = (" · " + ", ".join(flags)) if flags else ""
         hint = self.font_sm.render(
-            "ЛКМ: ходить / атаковать · 1-9: умение · Space: завершить ход · R: рестарт",
+            f"ЛКМ ход · ПКМ осмотр · % наведение · Q/E/X · V звук · Space{flag_s}",
             True,
             COLOR_MUTED,
         )
-        surface.blit(hint, (36, HUD_Y + 86))
+        surface.blit(hint, (36, HUD_Y + 98))
 
     def _draw_end_banner(
         self,

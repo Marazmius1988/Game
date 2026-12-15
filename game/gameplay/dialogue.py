@@ -26,6 +26,7 @@ class DialogueView:
     choices: list[DialogueChoice]
     open_shop: str | None = None
     travel_to: str | None = None
+    combat_encounter: str | None = None
     ended: bool = False
     log: list[str] = field(default_factory=list)
 
@@ -39,6 +40,10 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
         return False
     if "hide_if_flag" in choice and party.flag(choice["hide_if_flag"]):
         return False
+    if "hide_if_any_flags" in choice:
+        for flag in choice["hide_if_any_flags"]:
+            if party.flag(flag):
+                return False
     if "hide_if_quest_active" in choice and party.quests.is_active(choice["hide_if_quest_active"]):
         return False
     if "hide_if_quest_done" in choice and party.quests.is_done(choice["hide_if_quest_done"]):
@@ -68,11 +73,23 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
 
 
 def _apply_actions(
-    party: PartyState, npc_id: str, actions: list[dict[str, Any]] | None
-) -> tuple[list[str], str | None, str | None]:
+    party: PartyState,
+    npc_id: str,
+    actions: list[dict[str, Any]] | None,
+    *,
+    sheet=None,
+    rng=None,
+) -> tuple[list[str], str | None, str | None, str | None, str | None]:
+    """
+    Returns ``(log, open_shop, travel_to, combat_encounter, redirect_next)``.
+
+    ``redirect_next`` is set by ``ability_check`` (success/fail branch).
+    """
     log: list[str] = []
     open_shop = None
     travel_to = None
+    combat = None
+    redirect = None
     for act in actions or []:
         op = act.get("op")
         if op == "remember":
@@ -98,10 +115,31 @@ def _apply_actions(
             from game.gameplay.items_catalog import format_cp
 
             log.append(f"Получено: {format_cp(int(act.get('cp', 0)))}.")
+        elif op == "add_xp":
+            amount = int(act.get("xp", 0))
+            party.xp += amount
+            log.append(f"Получено опыта: {amount}.")
         elif op == "open_shop":
             open_shop = act["shop"]
         elif op == "travel":
             travel_to = act["location"]
+        elif op == "start_combat":
+            combat = str(act.get("encounter") or "")
+        elif op == "ability_check":
+            from game.gameplay.ability_checks import ability_check
+
+            if sheet is None:
+                log.append("Некому бросать проверку.")
+                redirect = str(act.get("fail", "END"))
+            else:
+                result = ability_check(
+                    sheet,
+                    str(act.get("ability", "cha")),
+                    int(act.get("dc", 10)),
+                    rng=rng,
+                )
+                log.append(result.detail)
+                redirect = str(act.get("success" if result.ok else "fail", "END"))
         elif op == "end_prologue":
             party.set_flag("death_house_escaped")
             party.set_flag("prologue_done")
@@ -111,18 +149,18 @@ def _apply_actions(
 
             cid = str(act.get("companion") or act.get("id") or "")
             try:
-                sheet = sheet_from_companion(cid)
+                sheet_c = sheet_from_companion(cid)
             except KeyError:
                 log.append(f"Неизвестный спутник: {cid}.")
             else:
-                ok, msg = party.add_companion(sheet)
+                ok, msg = party.add_companion(sheet_c)
                 log.append(msg)
                 if ok:
                     party.remember(npc_id, f"recruited_{cid}")
         elif op == "remove_companion":
             ok, msg = party.remove_companion(str(act.get("companion") or act.get("id") or ""))
             log.append(msg)
-    return [x for x in log if x], open_shop, travel_to
+    return [x for x in log if x], open_shop, travel_to, combat, redirect
 
 
 def start_dialogue(npc_object_id: str, party: PartyState) -> DialogueView | None:
@@ -138,7 +176,7 @@ def render_node(npc_id: str, node_id: str, party: PartyState) -> DialogueView:
     if node_id == "END":
         return DialogueView(npc_id, data["title"], node_id, "", [], ended=True)
     node = data["nodes"][node_id]
-    log, shop, travel = _apply_actions(party, npc_id, node.get("actions"))
+    log, shop, travel, combat, _redir = _apply_actions(party, npc_id, node.get("actions"))
     choices: list[DialogueChoice] = []
     for ch in node.get("choices", []):
         if not _visible(ch, party, npc_id):
@@ -158,17 +196,27 @@ def render_node(npc_id: str, node_id: str, party: PartyState) -> DialogueView:
         choices=choices,
         open_shop=shop,
         travel_to=travel,
+        combat_encounter=combat,
         ended=False,
         log=log,
     )
 
 
-def choose(view: DialogueView, index: int, party: PartyState) -> DialogueView:
+def choose(
+    view: DialogueView,
+    index: int,
+    party: PartyState,
+    *,
+    sheet=None,
+    rng=None,
+) -> DialogueView:
     if index < 0 or index >= len(view.choices):
         return view
     choice = view.choices[index]
-    log, shop, travel = _apply_actions(party, view.npc_id, choice.actions)
-    nxt = choice.next_id
+    log, shop, travel, combat, redirect = _apply_actions(
+        party, view.npc_id, choice.actions, sheet=sheet, rng=rng
+    )
+    nxt = redirect or choice.next_id
     if nxt == "END":
         return DialogueView(
             view.npc_id,
@@ -178,6 +226,7 @@ def choose(view: DialogueView, index: int, party: PartyState) -> DialogueView:
             [],
             open_shop=shop or view.open_shop,
             travel_to=travel or view.travel_to,
+            combat_encounter=combat or view.combat_encounter,
             ended=True,
             log=log,
         )
@@ -187,6 +236,8 @@ def choose(view: DialogueView, index: int, party: PartyState) -> DialogueView:
         result.open_shop = shop
     if travel and not result.travel_to:
         result.travel_to = travel
+    if combat and not result.combat_encounter:
+        result.combat_encounter = combat
     if view.travel_to and not result.travel_to:
         result.travel_to = view.travel_to
     if view.open_shop and not result.open_shop:

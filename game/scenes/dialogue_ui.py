@@ -30,7 +30,26 @@ class DialogueScene(Scene):
     def _world(self):
         return self.host if hasattr(self.host, "travel_to_location") else self.host.world  # type: ignore[attr-defined]
 
+    def _sheet(self):
+        world = self._world()
+        return world.player.sheet
+
+    def _maybe_combat(self) -> Optional[Scene]:
+        if not self.view or not self.view.combat_encounter:
+            return None
+        from game.gameplay.encounters import ENCOUNTERS
+        from game.scenes.combat_scene import CombatScene
+
+        eid = self.view.combat_encounter
+        if eid not in ENCOUNTERS:
+            return None
+        self.view.combat_encounter = None
+        return CombatScene(self.host, ENCOUNTERS[eid])
+
     def _finish(self) -> Scene:
+        combat = self._maybe_combat()
+        if combat is not None:
+            return combat
         world = self._world()
         refresh_narrator(
             self.party,
@@ -63,13 +82,23 @@ class DialogueScene(Scene):
                 return self._finish()
             if pygame.K_1 <= event.key <= pygame.K_9:
                 idx = event.key - pygame.K_1
-                self.view = choose(self.view, idx, self.party)
+                self.view = choose(
+                    self.view, idx, self.party, sheet=self._sheet()
+                )
                 self._status = list(self.view.log)
+                combat = self._maybe_combat()
+                if combat is not None:
+                    return combat
                 if self.view.ended:
                     return self._finish()
             if event.key == pygame.K_RETURN and len(self.view.choices) == 1:
-                self.view = choose(self.view, 0, self.party)
+                self.view = choose(
+                    self.view, 0, self.party, sheet=self._sheet()
+                )
                 self._status = list(self.view.log)
+                combat = self._maybe_combat()
+                if combat is not None:
+                    return combat
                 if self.view.ended:
                     return self._finish()
         return None
