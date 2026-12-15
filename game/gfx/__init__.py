@@ -1,4 +1,4 @@
-"""Procedural graphics: race side-view models, etc."""
+"""Procedural graphics: race models, tiles, buildings."""
 
 from game.gfx.race_models import RaceModel, get_race_model
 

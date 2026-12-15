@@ -44,6 +44,7 @@ class WorldScene(Scene):
 
     def update(self, dt: float) -> Optional[Scene]:
         keys = pygame.key.get_pressed()
+        self.map.update(dt)
         self.player.update(dt, keys, self.map)
         self._update_camera()
         return None

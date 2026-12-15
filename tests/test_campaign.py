@@ -31,3 +31,15 @@ def test_village_map_loads_and_blocks_fog():
     assert tilemap.blocks(0, 0) is True  # fog edge
     sx, sy = tilemap.player_spawn_pixels()
     assert sx > 0 and sy > 0
+
+
+def test_village_named_buildings():
+    tilemap = TileMap.load("village_barovia")
+    types = {b.type for b in tilemap.buildings}
+    assert {"tavern", "church", "mansion", "cemetery"} <= types
+    tavern = next(b for b in tilemap.buildings if b.id == "blood_of_vine")
+    assert "лозы" in tavern.name.lower() or "виноград" in tavern.name.lower()
+    # tavern footprint is solid; cemetery plot is walkable
+    assert tilemap.blocks(tavern.x + 1, tavern.y + 1) is True
+    cemetery = next(b for b in tilemap.buildings if b.type == "cemetery")
+    assert tilemap.blocks(cemetery.x + 1, cemetery.y + 1) is False
