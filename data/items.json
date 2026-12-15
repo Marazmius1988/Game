@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "shortsword",
+      "name": "Shortsword",
+      "type": "weapon",
+      "damage": "1d6",
+      "ability": "str",
+      "notes": "MVP starter weapon"
+    },
+    {
+      "id": "leather_armor",
+      "name": "Leather Armor",
+      "type": "armor",
+      "ac_base": 11,
+      "ac_ability": "dex",
+      "notes": "AC = 11 + DEX mod"
+    }
+  ]
+}
