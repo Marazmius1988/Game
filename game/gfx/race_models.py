@@ -31,17 +31,19 @@ class RaceModel:
         self._idle = self._build(idle=True)
         self._walk_a = self._build(idle=False, step=0)
         self._walk_b = self._build(idle=False, step=1)
+        self._idle_l = pygame.transform.flip(self._idle, True, False)
+        self._walk_a_l = pygame.transform.flip(self._walk_a, True, False)
+        self._walk_b_l = pygame.transform.flip(self._walk_b, True, False)
         self.width = self._idle.get_width()
         self.height = self._idle.get_height()
 
     def frame(self, *, facing_right: bool, moving: bool, phase: float) -> pygame.Surface:
         if not moving:
-            src = self._idle
-        else:
-            src = self._walk_a if int(phase * 8) % 2 == 0 else self._walk_b
+            return self._idle if facing_right else self._idle_l
+        use_a = int(phase * 8) % 2 == 0
         if facing_right:
-            return src
-        return pygame.transform.flip(src, True, False)
+            return self._walk_a if use_a else self._walk_b
+        return self._walk_a_l if use_a else self._walk_b_l
 
     def _canvas(self, w: int, h: int) -> pygame.Surface:
         surf = pygame.Surface((w * self.scale, h * self.scale), pygame.SRCALPHA)

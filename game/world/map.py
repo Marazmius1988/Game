@@ -10,6 +10,7 @@ import pygame
 
 from game import config
 from game.gfx.buildings import building_surface
+from game.gfx.fonts import get_font
 from game.gfx.tiles import TILE_KIND, ground_tile, tree_sprite
 
 # Collision: fog, trees, and building footprints
@@ -60,13 +61,14 @@ class TileMap:
         self.pois = pois or []
         self.buildings = buildings or []
         self._building_block = self._build_block_mask()
-        self._fog_phase = 0.0
+        self._baked: pygame.Surface | None = None
+        self._pixel_w = self.width * config.TILE_SIZE
+        self._pixel_h = self.height * config.TILE_SIZE
 
     def _build_block_mask(self) -> set[tuple[int, int]]:
         blocked: set[tuple[int, int]] = set()
         for b in self.buildings:
             if b.type == "cemetery":
-                # walkable graves; fence feels open at gate — only block nothing for cemetery plot
                 continue
             for ty in range(b.y, b.y + b.h):
                 for tx in range(b.x, b.x + b.w):
@@ -129,63 +131,56 @@ class TileMap:
         )
 
     def update(self, dt: float) -> None:
-        self._fog_phase = (self._fog_phase + dt * 0.35) % 1.0
+        # Static bake — no per-frame fog animation (was a major hitch source).
+        return
 
-    def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
+    def ensure_baked(self) -> pygame.Surface:
+        if self._baked is not None:
+            return self._baked
         ts = config.TILE_SIZE
-        view = surface.get_rect()
+        baked = pygame.Surface((self._pixel_w, self._pixel_h))
+        baked.fill((18, 16, 20))
 
         for y, row in enumerate(self.tiles):
             for x, tile in enumerate(row):
-                screen = pygame.Rect(int(x * ts - camera_x), int(y * ts - camera_y), ts, ts)
-                if not screen.colliderect(view):
-                    continue
-
                 kind = TILE_KIND.get(tile, "grass")
+                dest = (x * ts, y * ts)
                 if tile == 5:
-                    # tree sits on grass
-                    surface.blit(ground_tile("grass", x, y), screen.topleft)
-                    surface.blit(tree_sprite((x * 13 + y * 7) % 4), screen.topleft)
-                elif kind == "fog":
-                    surface.blit(ground_tile("fog", x, y), screen.topleft)
+                    baked.blit(ground_tile("grass", x, y), dest)
+                    baked.blit(tree_sprite((x * 13 + y * 7) % 4), dest)
                 else:
-                    surface.blit(ground_tile(kind, x, y), screen.topleft)
+                    baked.blit(ground_tile(kind, x, y), dest)
 
-        # Named buildings (distinct silhouettes)
+        font = get_font("consolas", 12)
         for building in self.buildings:
             sprite = building_surface(building.type, building.w, building.h)
-            dest = building.pixel_rect().move(int(-camera_x), int(-camera_y))
-            if dest.colliderect(view):
-                surface.blit(sprite, dest.topleft)
-                # small name plate for landmark buildings
-                if building.type in {"tavern", "church", "mansion", "cemetery"}:
-                    self._draw_label(surface, building.name, dest)
+            rect = building.pixel_rect()
+            baked.blit(sprite, rect.topleft)
+            if building.type in {"tavern", "church", "mansion", "cemetery"}:
+                short = building.name if len(building.name) <= 28 else building.name[:27] + "…"
+                label = font.render(short, True, (230, 220, 200))
+                bg = pygame.Surface((label.get_width() + 8, label.get_height() + 4), pygame.SRCALPHA)
+                bg.fill((10, 10, 14, 160))
+                lx = rect.centerx - bg.get_width() // 2
+                ly = rect.top - 4
+                if ly < 0:
+                    ly = rect.bottom + 2
+                baked.blit(bg, (lx, ly))
+                baked.blit(label, (lx + 4, ly + 2))
 
-        # Soft drifting fog veil on fog tiles
-        self._draw_fog_veil(surface, camera_x, camera_y)
+        self._baked = baked.convert()
+        return self._baked
 
-    def _draw_label(self, surface: pygame.Surface, text: str, dest: pygame.Rect) -> None:
-        font = pygame.font.SysFont("consolas", 12)
-        short = text if len(text) <= 28 else text[:27] + "…"
-        label = font.render(short, True, (230, 220, 200))
-        bg = pygame.Surface((label.get_width() + 8, label.get_height() + 4), pygame.SRCALPHA)
-        bg.fill((10, 10, 14, 160))
-        pos = (dest.centerx - bg.get_width() // 2, dest.top - 4)
-        if pos[1] < 0:
-            pos = (pos[0], dest.bottom + 2)
-        surface.blit(bg, pos)
-        surface.blit(label, (pos[0] + 4, pos[1] + 2))
-
-    def _draw_fog_veil(self, surface: pygame.Surface, camera_x: float, camera_y: float) -> None:
-        ts = config.TILE_SIZE
-        veil = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-        phase = int(self._fog_phase * 16)
-        for y, row in enumerate(self.tiles):
-            for x, tile in enumerate(row):
-                if tile != 3:
-                    continue
-                sx = int(x * ts - camera_x)
-                sy = int(y * ts - camera_y)
-                alpha = 70 + ((x + y + phase) % 5) * 8
-                pygame.draw.rect(veil, (120, 130, 140, min(140, alpha)), (sx, sy, ts, ts))
-        surface.blit(veil, (0, 0))
+    def draw(self, surface: pygame.Surface, camera_x: float = 0.0, camera_y: float = 0.0) -> None:
+        baked = self.ensure_baked()
+        # One blit of the visible region
+        src = pygame.Rect(
+            int(camera_x),
+            int(camera_y),
+            surface.get_width(),
+            surface.get_height(),
+        )
+        src = src.clip(baked.get_rect())
+        if src.width <= 0 or src.height <= 0:
+            return
+        surface.blit(baked, (src.x - int(camera_x), src.y - int(camera_y)), src)

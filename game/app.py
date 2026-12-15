@@ -30,15 +30,18 @@ def run() -> None:
         next_scene = scene.handle_events(events)
         if next_scene is not None:
             scene = next_scene
+            # Still draw the new scene this frame so input feels instant
+            scene.draw(screen)
+            pygame.display.flip()
             continue
 
         next_scene = scene.update(dt)
         if next_scene is not None:
             scene = next_scene
-            continue
 
         scene.draw(screen)
         pygame.display.flip()
+
 
     pygame.quit()
     sys.exit(0)

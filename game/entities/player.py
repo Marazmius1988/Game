@@ -22,6 +22,8 @@ class Player(Entity):
         self.facing_right = True
         self.moving = False
         self.anim_phase = 0.0
+        self._shadow = pygame.Surface((self.model.width, 6), pygame.SRCALPHA)
+        pygame.draw.ellipse(self._shadow, (0, 0, 0, 70), self._shadow.get_rect())
 
     def update(self, dt: float, keys: pygame.key.ScancodeWrapper, tilemap: TileMap | None = None) -> None:
         dx = dy = 0.0
@@ -65,10 +67,7 @@ class Player(Entity):
         dest = frame.get_rect(
             midbottom=(int(self.x - camera_x), int(self.y - camera_y + self.h / 2))
         )
-        # Soft ground shadow
-        shadow = pygame.Surface((frame.get_width(), 6), pygame.SRCALPHA)
-        pygame.draw.ellipse(shadow, (0, 0, 0, 70), shadow.get_rect())
-        surface.blit(shadow, shadow.get_rect(center=(dest.centerx, dest.bottom - 2)))
+        surface.blit(self._shadow, self._shadow.get_rect(center=(dest.centerx, dest.bottom - 2)))
         surface.blit(frame, dest)
 
     def _blocked(self, tilemap: TileMap, x: float, y: float) -> bool:
