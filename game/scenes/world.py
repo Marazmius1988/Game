@@ -54,6 +54,8 @@ class WorldScene(Scene):
         self.atmosphere: Atmosphere = default_outdoor()
         self._status_msg = ""
         self._status_timer = 0.0
+        self._hud_scroll = 0
+        self._hud_max_scroll = 0
         self._show_journal = False
         self._journal = JournalPanel()
         self._last_tile: tuple[int, int] | None = None
@@ -206,6 +208,11 @@ class WorldScene(Scene):
 
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
+            if event.type == pygame.MOUSEWHEEL and not self._show_journal:
+                self._hud_scroll = max(
+                    0, min(self._hud_max_scroll, self._hud_scroll - event.y * 28)
+                )
+                continue
             if event.type != pygame.KEYDOWN:
                 continue
             if event.key == pygame.K_j:
@@ -217,8 +224,13 @@ class WorldScene(Scene):
                 keep, msg = self._journal.handle_key(event.key, self.party, self.player.sheet)
                 self._show_journal = keep
                 if msg:
-                    self._status_msg = msg if len(msg) < 120 else msg[:117] + "…"
+                    self._status_msg = msg
                     self._status_timer = 4.0
+                    self._hud_scroll = 0
+                continue
+            if event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                step = 48 if event.key == pygame.K_PAGEDOWN else -48
+                self._hud_scroll = max(0, min(self._hud_max_scroll, self._hud_scroll + step))
                 continue
             if event.key == pygame.K_ESCAPE:
                 from game.scenes.pause import PauseScene
@@ -327,15 +339,25 @@ class WorldScene(Scene):
             )
         if self._status_msg:
             text_lines.append((self._status_msg, (220, 200, 160)))
+        if self._hud_max_scroll > 0:
+            text_lines.append(
+                ("PgUp/PgDn или колёсико — прокрутка текста", config.COLOR_MUTED)
+            )
 
-        info_bottom = blit_text_panel(
+        max_h = max(80, anchors.inv_y - anchors.info_y - 12)
+        panel = blit_text_panel(
             surface,
             self._font,
             text_lines,
             x=anchors.info_x,
             y=anchors.info_y,
             max_width=anchors.info_max_width,
+            max_height=max_h,
+            scroll_y=self._hud_scroll,
         )
+        self._hud_max_scroll = panel.max_scroll
+        self._hud_scroll = min(self._hud_scroll, panel.max_scroll)
+        info_bottom = panel.bottom_y
         roster_y = (
             info_bottom + 8
             if anchors.gutter in {"right", "overlay"} and self.party.companions

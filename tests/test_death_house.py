@@ -54,6 +54,15 @@ def test_death_house_floors_linked():
     # Expanded rooms present
     assert any(o.id == "dh_kitchen" for o in f1.objects)
     assert any(o.id == "dh_portrait" for o in f1.objects)
+    # Chairs sit next to the hearth; cult props cluster around the circle
+    hearth = next(o for o in f1.objects if o.id == "dh_hearth")
+    chairs = next(o for o in f1.objects if o.id == "dh_den")
+    assert abs(hearth.x - chairs.x) + abs(hearth.y - chairs.y) <= 2
+    altar = next(o for o in basement.objects if o.id == "cult_altar")
+    ritual = next(o for o in basement.objects if o.id == "dh_ritual")
+    chains = next(o for o in basement.objects if o.id == "cult_chains")
+    assert abs(altar.x - ritual.x) + abs(altar.y - ritual.y) <= 2
+    assert abs(chains.x - ritual.x) + abs(chains.y - ritual.y) <= 3
 
 
 def test_rose_quest_and_unique_items():

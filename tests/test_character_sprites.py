@@ -102,6 +102,37 @@ def test_prop_icons_match_names():
     assert any(px != 0 for px in glass)
 
 
+def test_chairs_by_fireplace_are_not_hearth_sprite():
+    from game.gfx.prop_icons import draw_named_prop
+
+    chairs = pygame.Surface((64, 64), pygame.SRCALPHA)
+    hearth = pygame.Surface((64, 64), pygame.SRCALPHA)
+    draw_named_prop(
+        chairs, name="Кресла у камина", obj_id="dh_den", kind="prop", px=0, py=0, ts=48
+    )
+    draw_named_prop(hearth, name="Очаг", obj_id="dh_hearth", kind="prop", px=0, py=0, ts=48)
+    assert pygame.image.tostring(chairs, "RGBA") != pygame.image.tostring(hearth, "RGBA")
+
+
+def test_story_props_have_distinct_icons():
+    from game.gfx.prop_icons import draw_named_prop
+
+    names = [
+        ("Детский уголок", "children_remains"),
+        ("Игрушки у стены", "dh_attic_toys"),
+        ("Сундук с тряпьём", "dh_attic_trunk"),
+        ("Обеденный стол", "dh_dining"),
+        ("Алтарь культа", "cult_altar"),
+        ("Ритуальный круг", "dh_ritual"),
+    ]
+    dumps = []
+    for name, oid in names:
+        surf = pygame.Surface((64, 64), pygame.SRCALPHA)
+        draw_named_prop(surf, name=name, obj_id=oid, kind="prop", px=0, py=0, ts=48)
+        dumps.append(pygame.image.tostring(surf, "RGBA"))
+    assert len(set(dumps)) == len(dumps)
+
+
 def test_ritual_circle_is_not_person_placeholder():
     from game.gfx.interiors import draw_interior_object
     from game.world.interior import InteriorObject
