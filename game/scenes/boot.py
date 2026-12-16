@@ -6,10 +6,18 @@ from typing import Optional, Sequence
 
 import pygame
 
-from game import config
 from game.campaign import load_campaign
 from game.gameplay import savegame
 from game.gfx.fonts import get_font
+from game.gfx.menu_chrome import (
+    MENU_LEFT_X,
+    MENU_TOP_Y,
+    GOLD,
+    GOLD_DIM,
+    blit_menu_backdrop,
+    menu_item_color,
+    render_outlined_text,
+)
 from game.scenes.base import Scene
 
 
@@ -114,21 +122,20 @@ class BootScene(Scene):
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(config.COLOR_BG)
-        for i in range(6):
-            band = pygame.Surface((surface.get_width(), 40), pygame.SRCALPHA)
-            band.fill((90, 100, 110, 18 + i * 8))
-            surface.blit(band, (0, 100 + i * 45))
+        blit_menu_backdrop(surface)
 
-        title_font = get_font("consolas", 40)
-        body = get_font("consolas", 20)
-        small = get_font("consolas", 16)
+        title_font = get_font("consolas", 42)
+        body = get_font("consolas", 22)
+        small = get_font("consolas", 18)
+        lx = MENU_LEFT_X
+        y = MENU_TOP_Y
 
-        cx = surface.get_width() // 2
-        title = title_font.render(self.title, True, config.COLOR_TEXT)
-        surface.blit(title, title.get_rect(center=(cx, 70)))
-        sub = body.render(self.setting, True, config.COLOR_ACCENT)
-        surface.blit(sub, sub.get_rect(center=(cx, 118)))
+        title = render_outlined_text(title_font, self.title, fill=GOLD, outline_width=3)
+        surface.blit(title, (lx, y))
+        y += title.get_height() + 8
+        sub = render_outlined_text(body, self.setting, fill=GOLD_DIM, outline_width=2)
+        surface.blit(sub, (lx, y))
+        y += sub.get_height() + 28
 
         menu_title = {
             "root": "Главное меню",
@@ -136,9 +143,10 @@ class BootScene(Scene):
             "save": "Сохранение",
             "controls": "Управление",
         }.get(self.mode, "")
-        surface.blit(body.render(menu_title, True, config.COLOR_MUTED), (120, 170))
+        section = render_outlined_text(body, menu_title, fill=GOLD_DIM, outline_width=2)
+        surface.blit(section, (lx, y))
+        y += section.get_height() + 18
 
-        y = 210
         if self.mode == "controls":
             controls = [
                 "WASD — ходьба",
@@ -149,23 +157,33 @@ class BootScene(Scene):
                 "Enter / Space — подтвердить в меню",
             ]
             for line in controls:
-                surface.blit(small.render(line, True, config.COLOR_TEXT), (140, y))
-                y += 28
-            surface.blit(small.render("> Назад", True, (255, 220, 120)), (140, y + 20))
+                glyph = render_outlined_text(small, line, fill=GOLD, outline_width=2)
+                surface.blit(glyph, (lx + 8, y))
+                y += glyph.get_height() + 6
+            y += 12
+            back = render_outlined_text(
+                small, "> Назад", fill=menu_item_color(selected=True), outline_width=2
+            )
+            surface.blit(back, (lx + 8, y))
         else:
             for i, item in enumerate(self.items):
-                prefix = ">" if i == self.index else " "
-                color = (255, 220, 120) if i == self.index else config.COLOR_TEXT
-                surface.blit(small.render(f"{prefix} {item}", True, color), (140, y))
-                y += 32
+                selected = i == self.index
+                prefix = "▶ " if selected else "  "
+                color = menu_item_color(selected=selected)
+                glyph = render_outlined_text(
+                    small, f"{prefix}{item}", fill=color, outline_width=2
+                )
+                surface.blit(glyph, (lx + 8, y))
+                y += glyph.get_height() + 10
 
         if self.message:
-            surface.blit(small.render(self.message, True, (180, 160, 120)), (120, 520))
+            msg = render_outlined_text(small, self.message, fill=GOLD_DIM, outline_width=2)
+            surface.blit(msg, (lx, min(y + 24, surface.get_height() - 100)))
 
-        # First screen: explicit Enter / Space
-        hint = small.render(
-            "Enter / Space — выбрать · ↑↓ — пункт меню · Esc — назад / выход",
-            True,
-            config.COLOR_TEXT,
+        hint = render_outlined_text(
+            small,
+            "Enter / Space — выбрать · ↑↓ — пункт · Esc — назад",
+            fill=GOLD_DIM,
+            outline_width=2,
         )
-        surface.blit(hint, hint.get_rect(center=(cx, surface.get_height() - 36)))
+        surface.blit(hint, (lx, surface.get_height() - 48))
