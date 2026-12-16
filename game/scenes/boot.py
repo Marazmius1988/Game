@@ -137,15 +137,17 @@ class BootScene(Scene):
         surface.blit(sub, (lx, y))
         y += sub.get_height() + 28
 
-        menu_title = {
-            "root": "Главное меню",
-            "load": "Загрузка",
-            "save": "Сохранение",
-            "controls": "Управление",
-        }.get(self.mode, "")
-        section = render_outlined_text(body, menu_title, fill=GOLD_DIM, outline_width=2)
-        surface.blit(section, (lx, y))
-        y += section.get_height() + 18
+        # Root has no section label; submenus keep a short heading
+        if self.mode != "root":
+            menu_title = {
+                "load": "Загрузка",
+                "save": "Сохранение",
+                "controls": "Управление",
+            }.get(self.mode, "")
+            if menu_title:
+                section = render_outlined_text(body, menu_title, fill=GOLD_DIM, outline_width=2)
+                surface.blit(section, (lx, y))
+                y += section.get_height() + 18
 
         if self.mode == "controls":
             controls = [

@@ -6,9 +6,18 @@ from typing import Optional, Sequence
 
 import pygame
 
-from game import config
 from game.characters.builder import build_from_defs
 from game.characters.catalog import ClassDef, RaceDef, load_playable_classes, load_playable_races
+from game.gfx.fonts import get_font
+from game.gfx.menu_chrome import (
+    GOLD,
+    GOLD_DIM,
+    GOLD_HOT,
+    MENU_LEFT_X,
+    blit_menu_backdrop,
+    menu_item_color,
+    render_outlined_text,
+)
 from game.gfx.race_models import get_race_model
 from game.scenes.base import Scene
 from game.scenes.world import WorldScene
@@ -76,10 +85,11 @@ class CharacterCreateScene(Scene):
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(config.COLOR_BG)
-        title_font = pygame.font.SysFont("consolas", 32)
-        body = pygame.font.SysFont("consolas", 20)
-        small = pygame.font.SysFont("consolas", 16)
+        blit_menu_backdrop(surface)
+        title_font = get_font("consolas", 32)
+        body = get_font("consolas", 20)
+        small = get_font("consolas", 16)
+        lx = MENU_LEFT_X
 
         if self.step == 0:
             title = "Кто ты в туманах? — раса"
@@ -97,43 +107,62 @@ class CharacterCreateScene(Scene):
                 f"Атака: {ABILITY_LABELS.get(self.selected_class.attack_ability, self.selected_class.attack_ability)}"
             )
 
-        surface.blit(title_font.render(title, True, config.COLOR_TEXT), (64, 40))
         surface.blit(
-            small.render(
+            render_outlined_text(title_font, title, fill=GOLD, outline_width=3),
+            (lx, 40),
+        )
+        surface.blit(
+            render_outlined_text(
+                small,
                 "Чужак, затянутый в Баровию. ←→ / WASD · 1-9 · Enter · Esc",
-                True,
-                config.COLOR_MUTED,
+                fill=GOLD_DIM,
+                outline_width=2,
             ),
-            (64, 84),
+            (lx, 84),
         )
 
         y = 130
         for i, option in enumerate(options):
             selected = i == index
-            prefix = ">" if selected else " "
-            color = (220, 180, 120) if selected else config.COLOR_MUTED
-            surface.blit(body.render(f"{prefix} {i + 1}. {option.name}", True, color), (80, y))
+            prefix = "▶" if selected else " "
+            color = menu_item_color(selected=selected)
+            surface.blit(
+                render_outlined_text(
+                    body, f"{prefix} {i + 1}. {option.name}", fill=color, outline_width=2
+                ),
+                (lx + 16, y),
+            )
             y += 28
 
-        surface.blit(body.render(detail, True, config.COLOR_TEXT), (64, 340))
-        surface.blit(small.render(bonus_text, True, (150, 170, 150)), (64, 380))
+        surface.blit(
+            render_outlined_text(body, detail, fill=GOLD, outline_width=2),
+            (lx, 340),
+        )
+        surface.blit(
+            render_outlined_text(small, bonus_text, fill=GOLD_DIM, outline_width=2),
+            (lx, 380),
+        )
 
         # Side-view model preview (race + class gear)
         class_id = self.selected_class.id if self.step == 1 else "warrior"
         model = get_race_model(self.selected_race.id, scale=5, class_id=class_id)
         preview_frame = model.frame(facing_right=True, moving=False, phase=0.0)
         panel = pygame.Rect(surface.get_width() - 280, 120, 220, 280)
-        pygame.draw.rect(surface, (22, 22, 28), panel, border_radius=8)
-        pygame.draw.rect(surface, config.COLOR_ACCENT, panel, 1, border_radius=8)
+        panel_bg = pygame.Surface(panel.size, pygame.SRCALPHA)
+        panel_bg.fill((8, 10, 18, 200))
+        surface.blit(panel_bg, panel.topleft)
+        pygame.draw.rect(surface, GOLD_DIM, panel, 1, border_radius=8)
         surface.blit(
-            small.render("Вид сбоку", True, config.COLOR_MUTED),
+            render_outlined_text(small, "Вид сбоку", fill=GOLD_DIM, outline_width=2),
             (panel.x + 16, panel.y + 12),
         )
         surface.blit(
             preview_frame,
             preview_frame.get_rect(center=(panel.centerx, panel.centery + 10)),
         )
-        name_surf = small.render(self.selected_race.name, True, config.COLOR_TEXT)
+        name_surf = render_outlined_text(
+            small, self.selected_race.name, fill=GOLD, outline_width=2
+        )
         surface.blit(
             name_surf,
             name_surf.get_rect(centerx=panel.centerx, bottom=panel.bottom - 16),
@@ -146,10 +175,18 @@ class CharacterCreateScene(Scene):
                 f"{ABILITY_LABELS[k]} {scores[k]}" for k in ("str", "dex", "con", "int", "wis", "cha")
             )
             surface.blit(
-                small.render(f"Превью: {preview.summary_line()}", True, (170, 190, 210)),
-                (64, 420),
+                render_outlined_text(
+                    small,
+                    f"Превью: {preview.summary_line()}",
+                    fill=GOLD_HOT,
+                    outline_width=2,
+                ),
+                (lx, 420),
             )
-            surface.blit(small.render(score_line, True, config.COLOR_MUTED), (64, 450))
+            surface.blit(
+                render_outlined_text(small, score_line, fill=GOLD_DIM, outline_width=2),
+                (lx, 450),
+            )
 
     @staticmethod
     def _format_bonuses(bonuses: dict[str, int]) -> str:

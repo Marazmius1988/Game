@@ -41,7 +41,7 @@ def _scaled_backdrop(width: int, height: int) -> pygame.Surface:
 
 
 def blit_menu_backdrop(surface: pygame.Surface) -> None:
-    """Fill the window with the menu art (all BootScene modes)."""
+    """Fill the window with the menu art (boot, intro, character create)."""
     bg = _scaled_backdrop(surface.get_width(), surface.get_height())
     surface.blit(bg, (0, 0))
     # Soft dark veil on the left so gold text stays readable over tombstones
