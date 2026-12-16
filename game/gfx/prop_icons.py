@@ -56,6 +56,8 @@ def draw_named_prop(
         _draw_crib(surf, box)
     elif any(w in key for w in ("алтар", "altar")):
         _draw_altar(surf, box)
+    elif any(w in key for w in ("ритуал", "ritual")):
+        _draw_ritual_circle(surf, box)
     elif any(w in key for w in ("ламп", "lamp")):
         _draw_lamp(surf, box)
     elif any(w in key for w in ("скамь", "pew", "лавка")):
@@ -295,6 +297,87 @@ def _draw_altar(surf: pygame.Surface, box: pygame.Rect) -> None:
     pygame.draw.rect(surf, (150, 145, 135), box.inflate(-4, -box.h // 5))
     pygame.draw.rect(surf, (90, 85, 75), box.inflate(-4, -box.h // 5), 1)
     pygame.draw.rect(surf, (200, 180, 100), (box.centerx - 3, box.y + 4, 6, box.h // 3))
+
+
+def _draw_ritual_circle(surf: pygame.Surface, box: pygame.Rect) -> None:
+    """Top-down occult circle: stone rings, runes, candles, inner sigil — not a person."""
+    cx, cy = box.centerx, box.centery
+    r = max(10, min(box.w, box.h) // 2 - 1)
+
+    # Scorched floor under the circle
+    glow = pygame.Surface((box.w + 4, box.h + 4), pygame.SRCALPHA)
+    pygame.draw.circle(glow, (90, 20, 35, 70), (glow.get_width() // 2, glow.get_height() // 2), r + 2)
+    surf.blit(glow, (box.x - 2, box.y - 2))
+
+    # Outer stone disk
+    pygame.draw.circle(surf, (42, 38, 44), (cx, cy), r)
+    pygame.draw.circle(surf, (28, 24, 30), (cx, cy), r, max(2, r // 12))
+    pygame.draw.circle(surf, (70, 62, 72), (cx, cy), max(4, r - 2), 1)
+
+    # Mid etched ring
+    mid = max(6, r * 3 // 4)
+    pygame.draw.circle(surf, (96, 28, 42), (cx, cy), mid, max(2, r // 14))
+    pygame.draw.circle(surf, (140, 48, 62), (cx, cy), mid - 1, 1)
+
+    # Inner pool of dark residue
+    inner = max(4, r // 2)
+    pygame.draw.circle(surf, (24, 12, 18), (cx, cy), inner)
+    pygame.draw.circle(surf, (120, 30, 48), (cx, cy), inner, 1)
+
+    # Geometric sigil (star + cross + diamond) — reads as ritual mark, not a face
+    tip = max(3, inner - 1)
+    star = []
+    for i in range(5):
+        ang = math.radians(-90 + i * 144)
+        star.append((cx + int(math.cos(ang) * tip), cy + int(math.sin(ang) * tip)))
+    pygame.draw.lines(surf, (200, 70, 90), True, star, max(1, r // 16))
+    pygame.draw.circle(surf, (220, 140, 80), (cx, cy), max(2, r // 14))
+    pygame.draw.line(surf, (160, 50, 70), (cx, cy - tip), (cx, cy + tip), 1)
+    pygame.draw.line(surf, (160, 50, 70), (cx - tip, cy), (cx + tip, cy), 1)
+    # Diamond around core
+    d = max(3, tip // 2)
+    pygame.draw.polygon(
+        surf,
+        (180, 60, 80),
+        [(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)],
+        1,
+    )
+
+    # Rune ticks on the mid ring
+    rune_r = mid
+    for i in range(12):
+        ang = math.radians(i * 30 + 8)
+        x1 = cx + int(math.cos(ang) * (rune_r - max(2, r // 10)))
+        y1 = cy + int(math.sin(ang) * (rune_r - max(2, r // 10)))
+        x2 = cx + int(math.cos(ang) * (rune_r + max(1, r // 18)))
+        y2 = cy + int(math.sin(ang) * (rune_r + max(1, r // 18)))
+        color = (210, 170, 90) if i % 3 == 0 else (140, 48, 62)
+        pygame.draw.line(surf, color, (x1, y1), (x2, y2), 1)
+        if i % 3 == 0:
+            pygame.draw.circle(surf, (200, 160, 70), (x2, y2), max(1, r // 22))
+
+    # Candle stubs around the outer rim
+    candle_r = r - max(2, r // 10)
+    for i in range(8):
+        ang = math.radians(i * 45 - 90)
+        bx = cx + int(math.cos(ang) * candle_r)
+        by = cy + int(math.sin(ang) * candle_r)
+        pygame.draw.rect(surf, (210, 200, 175), (bx - 1, by - 2, 3, 4))
+        pygame.draw.rect(surf, (90, 70, 40), (bx - 1, by + 1, 3, 1))
+        # flame
+        pygame.draw.circle(surf, (255, 160, 50), (bx, by - 3), 2)
+        pygame.draw.circle(surf, (255, 230, 140), (bx, by - 4), 1)
+
+    # Soft crimson halo (readable at a glance)
+    ring = pygame.Surface((r * 2 + 6, r * 2 + 6), pygame.SRCALPHA)
+    pygame.draw.circle(
+        ring,
+        (180, 40, 60, 55),
+        (ring.get_width() // 2, ring.get_height() // 2),
+        r + 1,
+        max(2, r // 10),
+    )
+    surf.blit(ring, (cx - ring.get_width() // 2, cy - ring.get_height() // 2))
 
 
 def _draw_lamp(surf: pygame.Surface, box: pygame.Rect) -> None:

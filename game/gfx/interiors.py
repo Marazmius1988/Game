@@ -267,7 +267,19 @@ def _draw_object(
 
     px, py = obj.x * ts - int(camera_x), obj.y * ts - int(camera_y)
     npc_scale = max(2, min(4, ts // 16))
-    if obj.kind in {"npc", "hazard"}:
+    # Floor props that stay kind=npc for dialogue (e.g. ritual circle) — never person placeholders
+    prop_key = f"{obj.id} {obj.name}".lower()
+    if any(w in prop_key for w in ("ритуал", "ritual")):
+        draw_named_prop(
+            surf,
+            name=obj.name,
+            obj_id=obj.id,
+            kind="prop",
+            px=px,
+            py=py,
+            ts=ts,
+        )
+    elif obj.kind in {"npc", "hazard"}:
         drawn = blit_character(
             surf,
             obj.id,
