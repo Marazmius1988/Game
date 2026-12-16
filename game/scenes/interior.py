@@ -153,8 +153,9 @@ class InteriorScene(Scene):
         if party.flag("cleared_house_wrath"):
             return None
         self._msg = (
-            "Гнев Дома: оживший доспех и тень склепа — стражи особняка после ритуала. "
-            "Это сюжетный бой, не случайная встреча. После победы — Esc к Розе («правда»)."
+            "Гнев Дома: после ритуала особняк всегда обрушивает стражей у порога "
+            "(оживший доспех и тень склепа). Это кульминация пролога, не случайный бой. "
+            "Победа → Esc к Розе → «Мы знаем правду»."
         )
         self._msg_timer = 7.0
         party.set_flag("house_wrath_seen")
@@ -181,8 +182,12 @@ class InteriorScene(Scene):
             return None
         if obj.portal_to:
             if self.interior.id == "dh_floor1" and obj.portal_to == "dh_basement":
-                # Entering the crypt advances toward the ritual (no regress thanks to set_stage)
-                self.world.party.quests.set_stage("death_house", 3)
+                # Basement is available early, but altar/ritual stages wait for attic truth
+                if self.world.party.flag("found_children_truth"):
+                    self.world.party.quests.set_stage("death_house", 3)
+            if self.interior.id == "dh_floor2" and obj.portal_to == "dh_attic":
+                if self.world.party.flag("read_durst_journal"):
+                    self.world.party.quests.set_stage("death_house", 2)
             if obj.portal_to == "church_basement":
                 self.world.party.quests.start("church_doru", 0)
                 self.world.party.quests.set_stage("church_doru", 1)
@@ -214,13 +219,17 @@ class InteriorScene(Scene):
                         msg = f"{msg} {notes}"
                     if obj.item_id == "durst_journal":
                         self.world.party.set_flag("read_durst_journal")
+                        # Next: attic truth
                         self.world.party.quests.set_stage("death_house", 2)
                     elif obj.item_id == "rose_ribbon":
                         self.world.party.set_flag("found_children_truth")
-                        self.world.party.quests.set_stage("death_house", 2)
+                        # Next: basement altar
+                        self.world.party.quests.set_stage("death_house", 3)
                     elif obj.item_id == "cult_mask":
                         self.world.party.set_flag("examined_cult_mask")
-                        self.world.party.quests.set_stage("death_house", 2)
+                        # Mask is supporting clue; don't skip attic/altar gates
+                        if self.world.party.flag("read_durst_journal"):
+                            self.world.party.quests.set_stage("death_house", 2)
                     elif obj.item_id == "kolyan_coffin":
                         self.world.party.set_flag("carrying_kolyan")
                         self.world.party.set_flag("took_coffin")
@@ -242,16 +251,40 @@ class InteriorScene(Scene):
         # Cemetery burial: coffin + plot (aligns quest text with E6)
         if obj.id == "grave_plot":
             return self._try_cemetery_burial()
-        # Examining key story props advances understanding
+        # Examining key story props advances understanding / gates
         if obj.id == "children_remains":
             self.world.party.set_flag("found_children_truth")
-            self.world.party.quests.set_stage("death_house", 2)
-        if obj.id == "walter_secret":
-            self.world.party.set_flag("learned_walter_secret")
-            self.world.party.quests.set_stage("death_house", 2)
+            self.world.party.quests.set_stage("death_house", 3)
             self._msg = (
                 (obj.examine or obj.name)
-                + " Вальтера живым здесь не найти — тайна дома ведёт в подвал, к кругу."
+                + " Правда чердака открыта. Дальше — подвал: алтарь культа, затем круг."
+            )
+            self._msg_timer = 6.5
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
+        if obj.id == "cult_altar":
+            self.world.party.set_flag("examined_cult_altar")
+            self.world.party.quests.set_stage("death_house", 4)
+            self._msg = (
+                (obj.examine or obj.name)
+                + " Алтарь узнан. Если дневник и чердак уже за плечами — склонитесь к кругу."
+            )
+            self._msg_timer = 6.5
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
+        if obj.id == "walter_secret":
+            self.world.party.set_flag("learned_walter_secret")
+            self._msg = (
+                (obj.examine or obj.name)
+                + " Вальтера живым здесь не найти — тайна дома у алтаря и круга."
             )
             self._msg_timer = 6.0
             refresh_narrator(
