@@ -100,3 +100,35 @@ def test_prop_icons_match_names():
     hearth = pygame.image.tostring(surf2, "RGBA")
     assert glass != hearth
     assert any(px != 0 for px in glass)
+
+
+def test_ritual_circle_is_not_person_placeholder():
+    from game.gfx.interiors import draw_interior_object
+    from game.world.interior import InteriorObject
+
+    ts = 48
+    surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+    obj = InteriorObject(
+        id="dh_ritual",
+        kind="npc",
+        name="Ритуальный круг",
+        x=0,
+        y=0,
+        blocks=True,
+        examine="test",
+    )
+    draw_interior_object(surf, obj, style="crypt", ts=ts, font=None, show_label=False)
+    # Person placeholder used blue torso (90,150,200) + skin head — must not dominate
+    blueish = 0
+    crimsonish = 0
+    for y in range(ts):
+        for x in range(ts):
+            r, g, b, a = surf.get_at((x, y))
+            if a < 8:
+                continue
+            if b > 150 and r < 120 and g < 180:
+                blueish += 1
+            if r > 90 and g < 90 and b < 100:
+                crimsonish += 1
+    assert crimsonish > blueish
+    assert blueish < 40

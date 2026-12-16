@@ -41,7 +41,7 @@ python main.py
 | `python main.py` | Кампания (основная игра) |
 | `python play_pygame.py` | Отдельный конструктор тактического боя |
 | `python demo.py` | Headless-демо `combat_engine` |
-| `pytest` | Тесты (**189**) |
+| `pytest` | Тесты (**190**) |
 
 Повторный запуск (venv уже создан):
 
@@ -122,7 +122,7 @@ Game/
     characters.json           # каст сценария: раса/класс/внешность
     actions.json, templates.json, maps.json   # контент combat_engine
     maps/village_barovia.json, maps/death_house.json
-  tests/                  # pytest (189)
+  tests/                  # pytest (190)
   saves/                  # локальные сейвы (не в git)
 ```
 
@@ -204,6 +204,7 @@ Game/
 - **Modern pixel-art pipeline:** `pixel_art` + `animator` + `atmosphere`; спрайты 24×24 с idle/walk/attack/hurt; портреты 32×32 в диалогах и ПКМ-инспекторе; свет у очагов/факелов и вспышки fire spells.
 - **HUD letterbox:** текст кампании/подсказок/инвентаря в пустых полях экрана (`hud_layout` + wrap); узкие локации не перекрываются панелью слева сверху.
 - **NPC nameplates:** живые подписи с фоном и разведением (`nameplates`); соседние НПС (Роза/Торн) визуально разводятся, имена не сливаются.
+- **Ритуальный круг:** top-down круг на полу (кольца, руны, свечи, сигил) вместо синего «человечка»; `kind=npc` сохранён для диалога.
 
 *Партия*
 - Спутники (до 4 в бою): найм Исмарка/Ирины; HUD «Отряд»; сейвы HP/состава/зелий.
@@ -215,7 +216,7 @@ Game/
 - **UX:** ПКМ-инспектор **с портретом**; плашка `%` / SAVE DC / HEAL; процедурный звук (mute **V**).
 - **Feel:** ЛКМ = подход+атака; walk-кадры на path-tween; attack/hurt позы; справка умений + briefing; `house_wrath` пояснён.
 - **Баланс 1 ур.:** primary array 15/14/13; class kit первым; fire_bolt 1d10+мод.
-- Тесты: **pytest 189**.
+- Тесты: **pytest 190**.
 
 **Не сделано / слабые места**
 
@@ -279,6 +280,7 @@ Game/
 | 2026-12-16 | Портреты 32×32 в DialogueScene и UnitInspector | Лица НПС/бойцов читаются в UI |
 | 2026-12-16 | HUD в letterbox (`hud_layout`); карта влево при узкой локации | Текст не перекрывает playfield, пока справа пусто |
 | 2026-12-16 | Live NPC nameplates + visual spread (`nameplates.py`) | Роза/Торн и соседние НПС больше не сливают имена/спрайты |
+| 2026-12-16 | Ритуальный круг: детальный floor prop вместо NPC-placeholder | В подвале круг читается как ритуал, не как человек |
 
 ## Next (suggested order)
 
