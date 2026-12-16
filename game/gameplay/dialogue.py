@@ -44,6 +44,10 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
         for flag in choice["hide_if_any_flags"]:
             if party.flag(flag):
                 return False
+    if "hide_if_all_flags" in choice:
+        flags = choice["hide_if_all_flags"]
+        if flags and all(party.flag(f) for f in flags):
+            return False
     if "hide_if_quest_active" in choice and party.quests.is_active(choice["hide_if_quest_active"]):
         return False
     if "hide_if_quest_done" in choice and party.quests.is_done(choice["hide_if_quest_done"]):
@@ -57,6 +61,14 @@ def _visible(choice: dict, party: PartyState, npc_id: str) -> bool:
             return False
     if "require_flag" in choice and not party.flag(choice["require_flag"]):
         return False
+    if "require_all_flags" in choice:
+        for flag in choice["require_all_flags"]:
+            if not party.flag(flag):
+                return False
+    if "require_any_flags" in choice:
+        flags = choice["require_any_flags"]
+        if not any(party.flag(f) for f in flags):
+            return False
     if "require_quest_active" in choice and not party.quests.is_active(choice["require_quest_active"]):
         return False
     if "require_quest_done" in choice and not party.quests.is_done(choice["require_quest_done"]):
@@ -192,7 +204,7 @@ def render_node(npc_id: str, node_id: str, party: PartyState) -> DialogueView:
         npc_id=npc_id,
         title=data["title"],
         node_id=node_id,
-        text=node["text"],
+        text=_resolve_node_text(npc_id, node_id, node["text"], party),
         choices=choices,
         open_shop=shop,
         travel_to=travel,
@@ -200,6 +212,18 @@ def render_node(npc_id: str, node_id: str, party: PartyState) -> DialogueView:
         ended=False,
         log=log,
     )
+
+
+def _resolve_node_text(npc_id: str, node_id: str, text: str, party: PartyState) -> str:
+    if text == "__ROSE_STATUS__" or (npc_id == "rose" and node_id == "status"):
+        from game.gameplay.death_house_progress import rose_status_hint
+
+        return rose_status_hint(party)
+    if text == "__RITUAL_BLOCK__" or (npc_id == "dh_ritual" and node_id == "blocked"):
+        from game.gameplay.death_house_progress import ritual_block_hint
+
+        return ritual_block_hint(party) or text
+    return text
 
 
 def choose(

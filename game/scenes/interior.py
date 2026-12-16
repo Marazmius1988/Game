@@ -63,6 +63,8 @@ class InteriorScene(Scene):
         )
         self._msg = ""
         self._msg_timer = 0.0
+        self._hud_scroll = 0
+        self._hud_max_scroll = 0
         self._cache: dict[str, pygame.Surface] = {}
         self._show_journal = False
         self._journal = JournalPanel()
@@ -97,10 +99,12 @@ class InteriorScene(Scene):
         ts = self.interior.tile_size
         for obj in self.interior.objects:
             key = f"{obj.id} {obj.name}".lower()
+            if "кресл" in key or "chair" in key:
+                continue
             if any(
                 w in key
-                for w in ("очаг", "hearth", "факел", "torch", "ламп", "lamp", "алтар", "altar", "свеч")
-            ):
+                for w in ("очаг", "hearth", "fireplace", "факел", "torch", "ламп", "lamp", "алтар", "altar", "свеч")
+            ) or ("камин" in key and "кресл" not in key):
                 self.atmosphere.add_light(
                     obj.x * ts + ts / 2,
                     obj.y * ts + ts / 2,
@@ -153,8 +157,9 @@ class InteriorScene(Scene):
         if party.flag("cleared_house_wrath"):
             return None
         self._msg = (
-            "Гнев Дома: оживший доспех и тень склепа — стражи особняка после ритуала. "
-            "Это сюжетный бой, не случайная встреча. После победы — Esc к Розе («правда»)."
+            "Гнев Дома: после ритуала особняк всегда обрушивает стражей у порога "
+            "(оживший доспех и тень склепа). Это кульминация пролога, не случайный бой. "
+            "Победа → Esc к Розе → «Мы знаем правду»."
         )
         self._msg_timer = 7.0
         party.set_flag("house_wrath_seen")
@@ -181,8 +186,12 @@ class InteriorScene(Scene):
             return None
         if obj.portal_to:
             if self.interior.id == "dh_floor1" and obj.portal_to == "dh_basement":
-                # Entering the crypt advances toward the ritual (no regress thanks to set_stage)
-                self.world.party.quests.set_stage("death_house", 3)
+                # Basement is available early, but altar/ritual stages wait for attic truth
+                if self.world.party.flag("found_children_truth"):
+                    self.world.party.quests.set_stage("death_house", 3)
+            if self.interior.id == "dh_floor2" and obj.portal_to == "dh_attic":
+                if self.world.party.flag("read_durst_journal"):
+                    self.world.party.quests.set_stage("death_house", 2)
             if obj.portal_to == "church_basement":
                 self.world.party.quests.start("church_doru", 0)
                 self.world.party.quests.set_stage("church_doru", 1)
@@ -214,13 +223,17 @@ class InteriorScene(Scene):
                         msg = f"{msg} {notes}"
                     if obj.item_id == "durst_journal":
                         self.world.party.set_flag("read_durst_journal")
+                        # Next: attic truth
                         self.world.party.quests.set_stage("death_house", 2)
                     elif obj.item_id == "rose_ribbon":
                         self.world.party.set_flag("found_children_truth")
-                        self.world.party.quests.set_stage("death_house", 2)
+                        # Next: basement altar
+                        self.world.party.quests.set_stage("death_house", 3)
                     elif obj.item_id == "cult_mask":
                         self.world.party.set_flag("examined_cult_mask")
-                        self.world.party.quests.set_stage("death_house", 2)
+                        # Mask is supporting clue; don't skip attic/altar gates
+                        if self.world.party.flag("read_durst_journal"):
+                            self.world.party.quests.set_stage("death_house", 2)
                     elif obj.item_id == "kolyan_coffin":
                         self.world.party.set_flag("carrying_kolyan")
                         self.world.party.set_flag("took_coffin")
@@ -231,8 +244,9 @@ class InteriorScene(Scene):
                             self.world.party.quests.set_stage("escort_ireena", 2)
                 else:
                     msg = f"{msg} Предмет убран с пола."
-            self._msg = msg if len(msg) < 160 else msg[:157] + "…"
-            self._msg_timer = 6.0
+            self._msg = msg
+            self._msg_timer = 8.0
+            self._hud_scroll = 0
             refresh_narrator(
                 self.world.party,
                 location_id=self.world.campaign.location_id,
@@ -242,16 +256,42 @@ class InteriorScene(Scene):
         # Cemetery burial: coffin + plot (aligns quest text with E6)
         if obj.id == "grave_plot":
             return self._try_cemetery_burial()
-        # Examining key story props advances understanding
+        # Examining key story props advances understanding / gates
         if obj.id == "children_remains":
             self.world.party.set_flag("found_children_truth")
-            self.world.party.quests.set_stage("death_house", 2)
-        if obj.id == "walter_secret":
-            self.world.party.set_flag("learned_walter_secret")
-            self.world.party.quests.set_stage("death_house", 2)
+            self.world.party.quests.set_stage("death_house", 3)
             self._msg = (
                 (obj.examine or obj.name)
-                + " Вальтера живым здесь не найти — тайна дома ведёт в подвал, к кругу."
+                + " Правда чердака открыта. Дальше — подвал: алтарь культа, затем круг."
+            )
+            self._msg_timer = 8.0
+            self._hud_scroll = 0
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
+        if obj.id == "cult_altar":
+            self.world.party.set_flag("examined_cult_altar")
+            self.world.party.quests.set_stage("death_house", 4)
+            self._msg = (
+                (obj.examine or obj.name)
+                + " Алтарь узнан. Если дневник и чердак уже за плечами — склонитесь к кругу."
+            )
+            self._msg_timer = 8.0
+            self._hud_scroll = 0
+            refresh_narrator(
+                self.world.party,
+                location_id=self.world.campaign.location_id,
+                interior_id=self.interior.id,
+            )
+            return None
+        if obj.id == "walter_secret":
+            self.world.party.set_flag("learned_walter_secret")
+            self._msg = (
+                (obj.examine or obj.name)
+                + " Вальтера живым здесь не найти — тайна дома у алтаря и круга."
             )
             self._msg_timer = 6.0
             refresh_narrator(
@@ -266,7 +306,8 @@ class InteriorScene(Scene):
             interior_id=self.interior.id,
         )
         self._msg = obj.examine or obj.name
-        self._msg_timer = 5.5
+        self._msg_timer = 8.0
+        self._hud_scroll = 0
         return None
 
     def _try_cemetery_burial(self) -> None:
@@ -334,6 +375,11 @@ class InteriorScene(Scene):
 
     def handle_events(self, events: Sequence[pygame.event.Event]) -> Optional[Scene]:
         for event in events:
+            if event.type == pygame.MOUSEWHEEL and not self._show_journal:
+                self._hud_scroll = max(
+                    0, min(self._hud_max_scroll, self._hud_scroll - event.y * 28)
+                )
+                continue
             if event.type != pygame.KEYDOWN:
                 continue
             if event.key == pygame.K_j:
@@ -347,8 +393,13 @@ class InteriorScene(Scene):
                 )
                 self._show_journal = keep
                 if msg:
-                    self._msg = msg if len(msg) < 140 else msg[:137] + "…"
+                    self._msg = msg
                     self._msg_timer = 4.0
+                    self._hud_scroll = 0
+                continue
+            if event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                step = 48 if event.key == pygame.K_PAGEDOWN else -48
+                self._hud_scroll = max(0, min(self._hud_max_scroll, self._hud_scroll + step))
                 continue
             if event.key == pygame.K_ESCAPE:
                 wrath = self._maybe_house_wrath_on_exit()
@@ -441,17 +492,26 @@ class InteriorScene(Scene):
                 verb = "осмотреть"
             text_lines.append((f"E — {verb}: {obj.name}", (180, 160, 120)))
         if self._msg:
-            text = self._msg if len(self._msg) < 110 else self._msg[:107] + "…"
-            text_lines.append((text, (230, 210, 170)))
+            text_lines.append((self._msg, (230, 210, 170)))
+        if self._hud_max_scroll > 0:
+            text_lines.append(
+                ("PgUp/PgDn или колёсико — прокрутка текста", config.COLOR_MUTED)
+            )
 
-        info_bottom = blit_text_panel(
+        max_h = max(80, anchors.inv_y - anchors.info_y - 12)
+        panel = blit_text_panel(
             surface,
             self._font,
             text_lines,
             x=anchors.info_x,
             y=anchors.info_y,
             max_width=anchors.info_max_width,
+            max_height=max_h,
+            scroll_y=self._hud_scroll,
         )
+        self._hud_max_scroll = panel.max_scroll
+        self._hud_scroll = min(self._hud_scroll, panel.max_scroll)
+        info_bottom = panel.bottom_y
         roster_y = (
             info_bottom + 8
             if anchors.gutter in {"right", "overlay"} and self.world.party.companions

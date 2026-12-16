@@ -40,3 +40,31 @@ def test_wrap_text_respects_width():
     parts = wrap_text(font, long, 200)
     assert len(parts) >= 2
     assert all(font.size(p)[0] <= 200 + 8 for p in parts)
+
+
+def test_text_panel_scrolls_instead_of_clipping():
+    from game.gfx.hud_panel import blit_text_panel
+
+    font = get_font("consolas", 16)
+    surf = pygame.Surface((400, 400))
+    long = (
+        "Игрушки в пыли. Под половицей — правда: Роза и Торн давно мертвы. "
+        "Они звали вас из-за порога смерти. Без этой правды ритуал внизу не откроется. "
+        "Дальше — подвал: алтарь культа, затем круг у алтаря."
+    )
+    lines = [
+        ("Дом Дёрстов — чердак", (230, 220, 200)),
+        ("WASD · E осмотр · F бой · J журнал · Esc наружу", (140, 140, 140)),
+        (f"E — осмотреть: Детский уголок", (180, 160, 120)),
+        (long, (230, 210, 170)),
+    ]
+    tall = blit_text_panel(
+        surf, font, lines, x=10, y=10, max_width=220, max_height=90, scroll_y=0
+    )
+    assert tall.scrolled is True
+    assert tall.max_scroll > 0
+    scrolled = blit_text_panel(
+        surf, font, lines, x=10, y=10, max_width=220, max_height=90, scroll_y=tall.max_scroll
+    )
+    assert scrolled.scrolled is True
+    assert scrolled.max_scroll == tall.max_scroll

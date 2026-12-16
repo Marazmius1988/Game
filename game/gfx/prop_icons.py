@@ -30,8 +30,23 @@ def draw_named_prop(
         _draw_wine_glass(surf, box)
     elif any(w in key for w in ("кувшин", "jug", "wine_jug", "pitcher")):
         _draw_jug(surf, box)
-    elif any(w in key for w in ("очаг", "hearth", "камин", "fireplace")):
+    # Chairs before "камин" — "Кресла у камина" must not become a hearth
+    elif any(w in key for w in ("кресл", "chair", "armchair", "den")):
+        _draw_armchairs(surf, box)
+    elif any(w in key for w in ("очаг", "hearth", "fireplace")) or (
+        "камин" in key and "кресл" not in key and "chair" not in key
+    ):
         _draw_hearth(surf, box)
+    elif any(w in key for w in ("обеден", "dining", "стол")) or "table" in key:
+        _draw_dining_table(surf, box)
+    elif any(w in key for w in ("игруш", "toys", "toy")):
+        _draw_toys(surf, box)
+    elif any(w in key for w in ("уголок", "children_remains", "детск")):
+        _draw_children_corner(surf, box)
+    elif any(w in key for w in ("сундук", "trunk", "chest")):
+        _draw_chest(surf, box)
+    elif any(w in key for w in ("портрет", "portrait")):
+        _draw_portrait(surf, box)
     elif any(w in key for w in ("верёв", "верев", "rope")):
         _draw_rope(surf, box)
     elif any(w in key for w in ("факел", "torch")):
@@ -294,9 +309,115 @@ def _draw_loot_bag(surf: pygame.Surface, box: pygame.Rect) -> None:
 
 
 def _draw_altar(surf: pygame.Surface, box: pygame.Rect) -> None:
-    pygame.draw.rect(surf, (150, 145, 135), box.inflate(-4, -box.h // 5))
-    pygame.draw.rect(surf, (90, 85, 75), box.inflate(-4, -box.h // 5), 1)
-    pygame.draw.rect(surf, (200, 180, 100), (box.centerx - 3, box.y + 4, 6, box.h // 3))
+    # Stone slab with cloth, candles, and a cult mark — not a dining table
+    base = box.inflate(-2, -box.h // 6)
+    pygame.draw.rect(surf, (70, 68, 72), base)
+    pygame.draw.rect(surf, (40, 38, 42), base, 2)
+    cloth = pygame.Rect(base.x + 3, base.y + 2, base.w - 6, max(4, base.h // 3))
+    pygame.draw.rect(surf, (90, 28, 40), cloth)
+    pygame.draw.rect(surf, (140, 48, 62), cloth, 1)
+    # Candles
+    for ox in (-base.w // 4, base.w // 4):
+        cx = base.centerx + ox
+        pygame.draw.rect(surf, (210, 200, 175), (cx - 1, base.y - 2, 3, 5))
+        pygame.draw.circle(surf, (255, 170, 60), (cx, base.y - 3), 2)
+    # Mark
+    pygame.draw.circle(surf, (200, 160, 70), (base.centerx, base.centery + 2), max(3, box.w // 10), 1)
+    pygame.draw.line(
+        surf,
+        (200, 160, 70),
+        (base.centerx, base.centery - 2),
+        (base.centerx, base.centery + 6),
+        1,
+    )
+
+
+def _draw_armchairs(surf: pygame.Surface, box: pygame.Rect) -> None:
+    """Two wing chairs facing a hearth — wood + cushion, not a fireplace."""
+    wood = (92, 64, 42)
+    dark = (50, 34, 22)
+    cush = (90, 50, 55)
+    # Left chair
+    left = pygame.Rect(box.x + 1, box.y + box.h // 5, box.w // 2 - 3, box.h * 3 // 5)
+    pygame.draw.rect(surf, wood, left)
+    pygame.draw.rect(surf, dark, left, 1)
+    pygame.draw.rect(surf, cush, (left.x + 2, left.y + left.h // 3, left.w - 4, left.h // 3))
+    pygame.draw.rect(surf, wood, (left.x, left.y - 4, left.w, 5))  # back
+    # Right chair
+    right = pygame.Rect(box.centerx + 1, box.y + box.h // 5, box.w // 2 - 3, box.h * 3 // 5)
+    pygame.draw.rect(surf, wood, right)
+    pygame.draw.rect(surf, dark, right, 1)
+    pygame.draw.rect(surf, cush, (right.x + 2, right.y + right.h // 3, right.w - 4, right.h // 3))
+    pygame.draw.rect(surf, wood, (right.x, right.y - 4, right.w, 5))
+    # Small rug between
+    pygame.draw.ellipse(
+        surf,
+        (60, 40, 35),
+        (box.centerx - box.w // 6, box.bottom - box.h // 4, box.w // 3, box.h // 6),
+    )
+
+
+def _draw_dining_table(surf: pygame.Surface, box: pygame.Rect) -> None:
+    top = pygame.Rect(box.x + 2, box.y + box.h // 4, box.w - 4, box.h // 3)
+    pygame.draw.rect(surf, (110, 78, 48), top)
+    pygame.draw.rect(surf, (60, 40, 25), top, 1)
+    # Legs
+    pygame.draw.rect(surf, (70, 48, 30), (top.x + 2, top.bottom, 3, box.h // 4))
+    pygame.draw.rect(surf, (70, 48, 30), (top.right - 5, top.bottom, 3, box.h // 4))
+    # Place settings
+    for i in range(3):
+        px = top.x + 4 + i * max(4, top.w // 3)
+        pygame.draw.ellipse(surf, (200, 200, 190), (px, top.y + 3, 5, 4))
+        pygame.draw.line(surf, (160, 160, 170), (px + 6, top.y + 2), (px + 6, top.y + 8), 1)
+
+
+def _draw_toys(surf: pygame.Surface, box: pygame.Rect) -> None:
+    # Wooden horse + ball + blocks
+    pygame.draw.ellipse(surf, (140, 100, 60), (box.x + 2, box.centery - 2, box.w // 2, box.h // 3))
+    pygame.draw.circle(surf, (120, 85, 50), (box.x + 6, box.centery + 4), 3)
+    pygame.draw.circle(surf, (120, 85, 50), (box.x + box.w // 3, box.centery + 4), 3)
+    pygame.draw.circle(surf, (180, 60, 70), (box.right - 8, box.centery), max(3, box.w // 10))
+    pygame.draw.rect(surf, (80, 120, 90), (box.centerx, box.y + 4, 5, 5))
+    pygame.draw.rect(surf, (90, 90, 140), (box.centerx + 6, box.y + 6, 5, 5))
+
+
+def _draw_children_corner(surf: pygame.Surface, box: pygame.Rect) -> None:
+    # Floorboards + toys pile + peek of ribbon
+    pygame.draw.rect(surf, (72, 52, 36), box.inflate(-2, -4))
+    for i in range(3):
+        y = box.y + 4 + i * max(3, box.h // 5)
+        pygame.draw.line(surf, (50, 36, 24), (box.x + 3, y), (box.right - 3, y), 1)
+    pygame.draw.circle(surf, (200, 170, 120), (box.centerx - 4, box.centery), 4)
+    pygame.draw.rect(surf, (160, 60, 90), (box.centerx + 2, box.centery - 2, 8, 3))
+    pygame.draw.polygon(
+        surf,
+        (90, 70, 50),
+        [
+            (box.x + 4, box.bottom - 6),
+            (box.x + 10, box.bottom - 14),
+            (box.x + 14, box.bottom - 6),
+        ],
+    )
+
+
+def _draw_chest(surf: pygame.Surface, box: pygame.Rect) -> None:
+    body = box.inflate(-4, -box.h // 4)
+    pygame.draw.rect(surf, (100, 70, 40), body)
+    pygame.draw.rect(surf, (55, 35, 20), body, 2)
+    pygame.draw.line(surf, (160, 130, 70), (body.x, body.centery), (body.right, body.centery), 2)
+    pygame.draw.rect(surf, (180, 150, 60), (body.centerx - 3, body.centery - 3, 6, 6))
+    # Lid hint
+    pygame.draw.ellipse(surf, (120, 85, 50), (body.x, body.y - 3, body.w, 8))
+
+
+def _draw_portrait(surf: pygame.Surface, box: pygame.Rect) -> None:
+    frame = box.inflate(-4, -6)
+    pygame.draw.rect(surf, (120, 90, 50), frame)
+    pygame.draw.rect(surf, (40, 30, 20), frame, 2)
+    inner = frame.inflate(-4, -4)
+    pygame.draw.rect(surf, (70, 80, 90), inner)
+    pygame.draw.circle(surf, (200, 170, 140), (inner.centerx, inner.y + 6), 4)
+    pygame.draw.rect(surf, (60, 50, 80), (inner.centerx - 5, inner.y + 11, 10, 10))
 
 
 def _draw_ritual_circle(surf: pygame.Surface, box: pygame.Rect) -> None:

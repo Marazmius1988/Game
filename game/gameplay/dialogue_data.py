@@ -578,6 +578,7 @@ DIALOGUES: dict[str, dict] = {
                         "text": "Мы уже внутри искали…",
                         "next": "status",
                         "require_quest_active": "death_house",
+                        "hide_if_quest_done": "death_house",
                         "hide_if_flag": "death_house_ritual_seen",
                     },
                     {
@@ -607,7 +608,7 @@ DIALOGUES: dict[str, dict] = {
             "accept": {
                 "text": (
                     "Роза кивает на тёмный особняк. «Дверь откроется для вас. "
-                    "Найдите Вальтера. Мы подождём у тропы.»"
+                    "Обыщите этажи, чердак и подвал. Найдите Вальтера. Мы подождём у тропы.»"
                 ),
                 "actions": [
                     {"op": "start_quest", "quest": "death_house", "stage": 1},
@@ -617,13 +618,14 @@ DIALOGUES: dict[str, dict] = {
                 "choices": [{"text": "Идём к дому.", "next": "END"}],
             },
             "status": {
-                "text": "«Вы ещё не нашли его? Дом большой… и злой. Не оставляйте нас.»",
+                "text": "__ROSE_STATUS__",
                 "choices": [{"text": "Продолжим искать.", "next": "END"}],
             },
             "farewell": {
                 "text": (
                     "Лицо Розы становится прозрачнее тумана. «Теперь вы видите. "
-                    "Мы давно не из живых. Вальтера вам не спасти так, как хотели мы. "
+                    "Мы давно не из живых. Дневник, чердак и круг — вы собрали правду дома. "
+                    "Вальтера вам не спасти так, как хотели мы. "
                     "Идите в деревню. Там ещё есть живые, которым нужна помощь.»"
                 ),
                 "actions": [
@@ -660,7 +662,7 @@ DIALOGUES: dict[str, dict] = {
             },
             "push_rose": {
                 "text": (
-                    "Торн кивает на особняк. «Дверь откроется. Найдите… то, что дом прячет. "
+                    "Торн кивает на особняк. «Дверь откроется. Обыщите дом сверху донизу. "
                     "Роза подождёт у тропы.»"
                 ),
                 "actions": [
@@ -671,7 +673,10 @@ DIALOGUES: dict[str, dict] = {
                 "choices": [{"text": "Идём к дому.", "next": "END"}],
             },
             "after": {
-                "text": "Торн почти невидим. «Роза ждёт. Скажите ей правду — и туман отпустит.»",
+                "text": (
+                    "Торн почти невидим. «Если видели дневник, чердак и круг — "
+                    "скажите Розе правду. Туман отпустит.»"
+                ),
                 "choices": [{"text": "К Розе.", "next": "END"}],
             },
         },
@@ -688,19 +693,36 @@ DIALOGUES: dict[str, dict] = {
                 "actions": [
                     {"op": "remember", "topic": "nursemaid_warn"},
                     {"op": "set_flag", "flag": "met_nursemaid"},
-                    {"op": "set_quest_stage", "quest": "death_house", "stage": 2},
                 ],
                 "choices": [
                     {"text": "Где искать ответы?", "next": "hint"},
+                    {
+                        "text": "Мы знаем правду о детях.",
+                        "next": "rest",
+                        "require_flag": "found_children_truth",
+                        "hide_if_flag": "nursemaid_laid_rest",
+                    },
                     {"text": "Отступить.", "next": "END"},
                 ],
             },
             "hint": {
                 "text": (
-                    "«На чердаке — то, что осталось от детей. На столе второго этажа — их слова в дневнике. "
-                    "Внизу, в подвале — то, чему они поклонялись.»"
+                    "«Сначала слова хозяев — дневник на столе. Потом чердак: то, что осталось от детей. "
+                    "Лишь затем подвал — алтарь и круг, которому они кланялись.»"
                 ),
                 "choices": [{"text": "Понятно.", "next": "END"}],
+            },
+            "rest": {
+                "text": (
+                    "Силуэт кивает — почти благодарно. «Тогда няне больше не за чем сторожить колыбель.» "
+                    "Холод ослабевает."
+                ),
+                "actions": [
+                    {"op": "set_flag", "flag": "nursemaid_laid_rest"},
+                    {"op": "remember", "topic": "nursemaid_rest"},
+                    {"op": "add_xp", "xp": 25},
+                ],
+                "choices": [{"text": "Покойтесь.", "next": "END"}],
             },
         },
     },
@@ -715,6 +737,21 @@ DIALOGUES: dict[str, dict] = {
                         "text": "Склониться к кругу.",
                         "next": "reveal",
                         "hide_if_flag": "death_house_ritual_seen",
+                        "require_all_flags": [
+                            "read_durst_journal",
+                            "found_children_truth",
+                            "examined_cult_altar",
+                        ],
+                    },
+                    {
+                        "text": "Попытаться склониться…",
+                        "next": "blocked",
+                        "hide_if_flag": "death_house_ritual_seen",
+                        "hide_if_all_flags": [
+                            "read_durst_journal",
+                            "found_children_truth",
+                            "examined_cult_altar",
+                        ],
                     },
                     {
                         "text": "Круг уже открыл правду.",
@@ -724,25 +761,39 @@ DIALOGUES: dict[str, dict] = {
                     {"text": "Отойти.", "next": "END"},
                 ],
             },
+            "blocked": {
+                "text": "__RITUAL_BLOCK__",
+                "choices": [{"text": "Искать дальше по дому.", "next": "END"}],
+            },
             "reveal": {
                 "text": (
                     "В памяти дома вспыхивает чужая воля: семья Дёрст звала Страда фон Заровича "
                     "как господина и гостя. То, что они сделали во имя его милости, "
-                    "осквернило и детей, и Вальтера."
+                    "осквернило и детей, и Вальтера. Круг насытился вашей готовностью — "
+                    "дом больше не станет притворяться гостеприимным."
                 ),
                 "actions": [
                     {"op": "set_flag", "flag": "death_house_ritual_seen"},
-                    {"op": "set_quest_stage", "quest": "death_house", "stage": 4},
+                    {"op": "set_quest_stage", "quest": "death_house", "stage": 5},
                     {"op": "remember", "topic": "ritual_seen"},
                 ],
-                "choices": [{"text": "К Розе — сказать правду и уйти в деревню.", "next": "END"}],
+                "choices": [
+                    {
+                        "text": "К выходу — дом ещё ударит. Потом — правда Розе.",
+                        "next": "END",
+                    }
+                ],
             },
             "again": {
-                "text": "Круг уже сказал своё. Дом ждёт, когда вы уйдёте к деревне.",
+                "text": (
+                    "Круг уже сказал своё. У порога дом обрушит гнев — "
+                    "железного стража и тень склепа. После победы скажите Розе правду."
+                ),
                 "choices": [{"text": "К выходу.", "next": "END"}],
             },
         },
     },
+
     "doru": {
         "title": "Дору",
         "start": "root",
