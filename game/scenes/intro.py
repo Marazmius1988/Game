@@ -6,10 +6,10 @@ from typing import Optional, Sequence
 
 import pygame
 
-from game import config
 from game.campaign.intro import IntroPage, build_intro_pages, intro_enabled
 from game.gameplay.narrator import draw_gm_bar, gm_name
 from game.gfx.fonts import get_font
+from game.gfx.menu_chrome import GOLD, GOLD_DIM, blit_menu_backdrop, render_outlined_text
 from game.scenes.base import Scene
 from game.scenes.character_create import CharacterCreateScene
 
@@ -50,35 +50,33 @@ class IntroScene(Scene):
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(config.COLOR_BG)
-        for i in range(8):
-            band = pygame.Surface((surface.get_width(), 36), pygame.SRCALPHA)
-            band.fill((80, 90, 100, 12 + i * 5))
-            surface.blit(band, (0, 60 + i * 50))
+        blit_menu_backdrop(surface)
 
         title_font = get_font("consolas", 36)
         body = get_font("consolas", 18)
         small = get_font("consolas", 14)
 
         cx = surface.get_width() // 2
-        title = title_font.render(self.page.title, True, config.COLOR_TEXT)
+        title = render_outlined_text(title_font, self.page.title, fill=GOLD, outline_width=3)
         surface.blit(title, title.get_rect(center=(cx, 120)))
 
         # Atmospheric center — short echo lines if present; story lives in GM bar
         y = 200
         if self.page.lines:
             for line in self.page.lines:
-                surf = body.render(line, True, config.COLOR_MUTED)
+                surf = render_outlined_text(body, line, fill=GOLD_DIM, outline_width=2)
                 surface.blit(surf, surf.get_rect(center=(cx, y)))
                 y += 32
         else:
-            whisper = body.render("…", True, config.COLOR_MUTED)
+            whisper = render_outlined_text(body, "…", fill=GOLD_DIM, outline_width=2)
             surface.blit(whisper, whisper.get_rect(center=(cx, 220)))
-            note = small.render(f"Говорит {gm_name()}", True, config.COLOR_ACCENT)
+            note = render_outlined_text(
+                small, f"Говорит {gm_name()}", fill=GOLD, outline_width=2
+            )
             surface.blit(note, note.get_rect(center=(cx, 260)))
 
         dots = "· " * (self.index + 1) + "· " * (len(self.pages) - self.index - 1)
-        progress = small.render(dots.strip(), True, config.COLOR_ACCENT)
+        progress = render_outlined_text(small, dots.strip(), fill=GOLD, outline_width=2)
         surface.blit(progress, progress.get_rect(center=(cx, surface.get_height() - 120)))
 
         draw_gm_bar(surface, None, text=self.page.gm or " ".join(self.page.lines))
